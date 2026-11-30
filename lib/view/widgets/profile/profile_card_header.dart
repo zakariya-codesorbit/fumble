@@ -132,16 +132,22 @@ class ProfileCardHeader extends StatelessWidget {
     final showBioRow =
         showBio && (editingBio || !hideBioWhenEmpty || bioText.isNotEmpty);
 
-    return Column(
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SizedBox(height: topSpacing),
         if (eyebrow != null && eyebrow!.trim().isNotEmpty) ...[
-          eyebrow!.toText(
-            color: AppColors.primary,
-            fontSize: 14,
-            fontWeight: AppStyle.w600,
-            letterSpacing: 1.2,
-            textAlign: TextAlign.center,
+          SizedBox(
+            width: double.infinity,
+            child: eyebrow!.toText(
+              color: AppColors.primary,
+              fontSize: 14,
+              fontWeight: AppStyle.w600,
+              letterSpacing: 1.2,
+              textAlign: TextAlign.center,
+            ),
           ),
           16.height,
         ],
@@ -281,6 +287,7 @@ class ProfileCardHeader extends StatelessWidget {
           ],
         ],
       ],
+      ),
     );
   }
 }
@@ -320,58 +327,64 @@ class _NameRow extends StatelessWidget {
       );
     }
 
-    final nameText = name.toText(
-      fontSize: 28,
-      fontWeight: AppStyle.w700,
-      textAlign: TextAlign.center,
-      maxLine: 2,
-      overflow: TextOverflow.ellipsis,
-    );
-
-    final trailing = <Widget>[
-      if (showEditIcon) ...[
-        8.width,
-        SvgPicture.asset(
-          AppIcons.iconEdit,
-          width: 18,
-          height: 18,
-          colorFilter: const ColorFilter.mode(
-            AppColors.textTertiary,
-            BlendMode.srcIn,
-          ),
-        ),
-      ],
-      if (showWhatsAppIcon) ...[
-        8.width,
-        Image.asset(
-          AppIcons.iconWhatsapp,
-          width: 22,
-          height: 22,
-        ).onPress(onWhatsApp ?? () {}),
-      ],
-    ];
-
-    if (trailing.isEmpty) {
-      return SizedBox(
-        width: double.infinity,
-        child: onTap != null ? nameText.onPress(onTap!) : nameText,
-      );
+    final gapEdit = 6.w;
+    final gapWhatsApp = 8.w;
+    const editSize = 18.0;
+    const whatsAppSize = 22.0;
+    var reserved = 0.0;
+    List<Widget> trailing() {
+      return [
+        if (showEditIcon) ...[
+          SizedBox(width: gapEdit),
+          _editIcon(onTap),
+        ],
+        if (showWhatsAppIcon) ...[
+          SizedBox(width: gapWhatsApp),
+          _whatsAppIcon(size: whatsAppSize, onTap: onWhatsApp),
+        ],
+      ];
     }
 
-    // Mirror trailing width on the left so the name stays optically centered.
-    return Row(
-      children: [
-        Opacity(
-          opacity: 0,
-          child: Row(mainAxisSize: MainAxisSize.min, children: trailing),
-        ),
-        Expanded(
-          child: onTap != null ? nameText.onPress(onTap!) : nameText,
-        ),
-        Row(mainAxisSize: MainAxisSize.min, children: trailing),
-      ],
+    if (showEditIcon) reserved += gapEdit + editSize;
+    if (showWhatsAppIcon) reserved += gapWhatsApp + whatsAppSize;
+
+    return _CenteredCluster(
+      text: name,
+      maxLines: 2,
+      trailingWidth: reserved,
+      trailing: trailing,
+      onTap: onTap,
+      style: TextStyle(
+        color: AppColors.textPrimary,
+        fontSize: 28.h,
+        fontFamily: AppStyle.fontFamily,
+        fontFamilyFallback: AppStyle.fontFamilyFallback,
+        fontWeight: AppStyle.w700,
+      ),
     );
   }
+}
+
+Widget _editIcon(VoidCallback? onTap) {
+  final icon = SvgPicture.asset(
+    AppIcons.iconEdit,
+    width: 18,
+    height: 18,
+    colorFilter: const ColorFilter.mode(
+      AppColors.textTertiary,
+      BlendMode.srcIn,
+    ),
+  );
+  if (onTap == null) return icon;
+  return icon.onPress(onTap);
+}
+
+Widget _whatsAppIcon({required double size, VoidCallback? onTap}) {
+  return Image.asset(
+    AppIcons.iconWhatsapp,
+    width: size,
+    height: size,
+  ).onPress(onTap ?? () {});
 }
 
 class _BioRow extends StatelessWidget {
@@ -406,19 +419,25 @@ class _BioRow extends StatelessWidget {
       );
     }
 
-    final text = (bioText.isNotEmpty ? bioText : placeholder).toText(
-      fontSize: 14,
-      fontWeight: AppStyle.w500,
-      color: bioText.isNotEmpty
-          ? AppColors.textTertiary
-          : AppColors.textDisabled,
-      textAlign: TextAlign.center,
-      maxLine: 3,
+    final text = Text(
+      bioText.isNotEmpty ? bioText : placeholder,
+      maxLines: 3,
       overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: bioText.isNotEmpty
+            ? AppColors.textTertiary
+            : AppColors.textDisabled,
+        fontSize: 14.h,
+        fontFamily: AppStyle.fontFamily,
+        fontFamilyFallback: AppStyle.fontFamilyFallback,
+        fontWeight: AppStyle.w500,
+      ),
     );
-
-    final child = onTap == null ? text : text.onPress(onTap!);
-    return SizedBox(width: double.infinity, child: child);
+    return SizedBox(
+      width: double.infinity,
+      child: onTap == null ? text : text.onPress(onTap!),
+    );
   }
 }
 
@@ -443,40 +462,99 @@ class _ContactLine extends StatelessWidget {
     final hasValue = raw.isNotEmpty;
     final display = hasValue ? raw : emptyLabel;
 
-    final text = display.toText(
-      fontSize: 16,
-      fontWeight: hasValue ? AppStyle.w600 : AppStyle.w500,
-      color: hasValue ? AppColors.textPrimary : AppColors.textDisabled,
-      textAlign: TextAlign.center,
-      maxLine: 1,
-      overflow: TextOverflow.ellipsis,
+    final showIcon = showWhatsAppIcon && hasValue;
+    final gap = 8.w;
+    const iconSize = 20.0;
+    return _CenteredCluster(
+      text: display,
+      onTap: onTap,
+      trailingWidth: showIcon ? gap + iconSize : 0,
+      trailing: showIcon
+          ? () => [
+              SizedBox(width: gap),
+              _whatsAppIcon(size: iconSize, onTap: onWhatsApp),
+            ]
+          : null,
+      style: TextStyle(
+        color: hasValue ? AppColors.textPrimary : AppColors.textDisabled,
+        fontSize: 16.h,
+        fontFamily: AppStyle.fontFamily,
+        fontFamilyFallback: AppStyle.fontFamilyFallback,
+        fontWeight: hasValue ? AppStyle.w600 : AppStyle.w500,
+      ),
     );
+  }
+}
 
-    final label = onTap != null ? text.onPress(onTap!) : text;
+/// Full-width centered text. Trailing icons sit just after the words.
+class _CenteredCluster extends StatelessWidget {
+  const _CenteredCluster({
+    required this.text,
+    required this.style,
+    this.trailing,
+    this.trailingWidth = 0,
+    this.maxLines = 1,
+    this.onTap,
+  });
 
-    if (!showWhatsAppIcon || !hasValue) {
-      return SizedBox(width: double.infinity, child: label);
-    }
+  final String text;
+  final TextStyle style;
+  final List<Widget> Function()? trailing;
+  final double trailingWidth;
+  final int maxLines;
+  final VoidCallback? onTap;
 
-    final trailing = <Widget>[
-      8.width,
-      Image.asset(
-        AppIcons.iconWhatsapp,
-        width: 20,
-        height: 20,
-      ).onPress(onWhatsApp ?? () {}),
-    ];
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          maxLines: maxLines,
+          textDirection: Directionality.of(context),
+          ellipsis: '…',
+        )..layout(maxWidth: maxWidth);
+        final textWidth = painter.width;
+        painter.dispose();
 
-    // Mirror trailing width on the left so the number stays optically centered.
-    return Row(
-      children: [
-        Opacity(
-          opacity: 0,
-          child: Row(mainAxisSize: MainAxisSize.min, children: trailing),
-        ),
-        Expanded(child: label),
-        Row(mainAxisSize: MainAxisSize.min, children: trailing),
-      ],
+        Widget label = SizedBox(
+          width: maxWidth,
+          child: Text(
+            text,
+            style: style,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        );
+        if (onTap != null) label = label.onPress(onTap!);
+
+        final buildTrailing = trailing;
+        if (buildTrailing == null || trailingWidth <= 0) return label;
+
+        final shift = textWidth / 2 + trailingWidth / 2;
+        final maxShift = ((maxWidth - trailingWidth) / 2).clamp(0.0, maxWidth);
+        return SizedBox(
+          width: maxWidth,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              label,
+              Transform.translate(
+                offset: Offset(shift > maxShift ? maxShift : shift, 0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: buildTrailing(),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

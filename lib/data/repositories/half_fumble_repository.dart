@@ -310,21 +310,39 @@ class HalfFumbleRepository {
     await batch.commit();
   }
 
-  /// Updates note / meeting place on an active Half Fumble.
+  /// Updates note, name, meeting place, and meeting time on a Half Fumble.
   Future<void> updateDetails({
     required String ownerUid,
     required String halfFumbleId,
     String? personalNote,
     String? meetingLocation,
+    String? name,
+    DateTime? meetingDate,
+    String? invitationId,
   }) async {
     final note = personalNote?.trim();
     final place = meetingLocation?.trim();
+    final nextName = name?.trim();
+    final savedPlace = (place == null || place.isEmpty) ? null : place;
+    final data = <String, dynamic>{
+      'personalNote': (note == null || note.isEmpty) ? null : note,
+      'meetingLocation': savedPlace,
+      'updatedAt': FieldValue.serverTimestamp(),
+      if (nextName != null && nextName.isNotEmpty) 'name': nextName,
+      if (meetingDate != null) 'meetingDate': Timestamp.fromDate(meetingDate),
+    };
     try {
-      await _halfFumbles(ownerUid).doc(halfFumbleId).update({
-        'personalNote': (note == null || note.isEmpty) ? null : note,
-        'meetingLocation': (place == null || place.isEmpty) ? null : place,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      final batch = _db.batch();
+      batch.update(_halfFumbles(ownerUid).doc(halfFumbleId), data);
+      final invite = invitationId?.trim() ?? '';
+      if (invite.isNotEmpty) {
+        batch.set(_invitations.doc(invite), {
+          'meetingLocation': savedPlace,
+          if (meetingDate != null)
+            'meetingDate': Timestamp.fromDate(meetingDate),
+        }, SetOptions(merge: true));
+      }
+      await batch.commit();
     } on FirebaseException catch (e) {
       if (e.code == 'permission-denied') {
         throw HalfFumbleException(AppConstant.halfFumblePermissionDenied);

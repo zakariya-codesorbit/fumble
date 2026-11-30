@@ -183,6 +183,8 @@ class ConnectionRepository {
     required String peerUid,
     String? note,
     String? fumblePlace,
+    String? name,
+    DateTime? fumbledAt,
   }) async {
     final existing = await _local.loadSingleConnection(
       ownerUid: ownerUid,
@@ -214,6 +216,15 @@ class ConnectionRepository {
           clearFumblePlace: nextPlace == null,
         );
       }
+    }
+    if (name != null) {
+      final trimmed = name.trim();
+      if (trimmed.isNotEmpty && trimmed != existing.name) {
+        updated = updated.copyWith(name: trimmed);
+      }
+    }
+    if (fumbledAt != null && fumbledAt != existing.fumbledAt) {
+      updated = updated.copyWith(fumbledAt: fumbledAt);
     }
     if (updated.sameContent(existing)) return false;
 
@@ -426,6 +437,7 @@ class ConnectionRepository {
           scanner: scanner,
           peer: peer,
           fumbledAt: latestLocal.fumbledAt,
+          ownerFacingPeerName: latestLocal.name,
           fumbleLocation: coords,
           fumblePlace: placeLabel,
           note: noteSync.note,
@@ -501,7 +513,8 @@ class ConnectionRepository {
     PublicFumbleProfile card,
   ) {
     return row.copyWith(
-      name: card.name,
+      // Keep the name saved on this card. The detail screen can edit it.
+      name: row.name.trim().isNotEmpty ? row.name : card.name,
       email: card.shareEmail ? card.email : '',
       photoUrl: card.photoUrl,
       bio: card.bio,
@@ -824,6 +837,7 @@ class ConnectionRepository {
     required UserProfile scanner,
     required PublicFumbleProfile peer,
     DateTime? fumbledAt,
+    String? ownerFacingPeerName,
     FumbleLocation? fumbleLocation,
     String? fumblePlace,
     String? note,
@@ -861,9 +875,10 @@ class ConnectionRepository {
       },
     };
 
+    final savedPeerName = ownerFacingPeerName?.trim() ?? '';
     final scannerDoc = <String, dynamic>{
       'peerUid': peer.uid,
-      'name': peer.name,
+      'name': savedPeerName.isNotEmpty ? savedPeerName : peer.name,
       'email': peer.shareEmail ? peer.email : '',
       'photoUrl': peer.photoUrl,
       'bio': peer.bio,

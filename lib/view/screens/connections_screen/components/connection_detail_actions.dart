@@ -79,6 +79,8 @@ abstract final class ConnectionDetailActions {
     required Connection connection,
     required String note,
     String? fumblePlace,
+    String? name,
+    DateTime? fumbledAt,
   }) async {
     final uid = ref.read(authServiceProvider).currentUser?.uid;
     if (uid == null) {
@@ -99,6 +101,8 @@ abstract final class ConnectionDetailActions {
             peerUid: connection.peerUid,
             note: note,
             fumblePlace: placeToSave,
+            name: name,
+            fumbledAt: fumbledAt,
           );
       // Refresh list listeners before leaving so the card shows the new note.
       ref.read(connectionRepositoryProvider).refreshConnections(uid);

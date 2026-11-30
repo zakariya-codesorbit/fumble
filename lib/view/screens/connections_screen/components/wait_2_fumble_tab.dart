@@ -506,30 +506,31 @@ class _OutlinedActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.clear,
-      borderRadius: BorderRadius.circular(AppStyle.radiusPill),
-      child: InkWell(
-        onTap: onTap,
+    return Center(
+      child: Material(
+        color: AppColors.clear,
         borderRadius: BorderRadius.circular(AppStyle.radiusPill),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppStyle.radiusPill),
-            border: Border.all(color: AppColors.primary, width: 1.2),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 18, color: AppColors.primary),
-              8.width,
-              label.toText(
-                color: AppColors.primary,
-                fontSize: 14,
-                fontWeight: AppStyle.w600,
-              ),
-            ],
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 22.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+              border: Border.all(color: AppColors.primary, width: 1.2),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: AppColors.primary),
+                8.width,
+                label.toText(
+                  color: AppColors.primary,
+                  fontSize: 14,
+                  fontWeight: AppStyle.w600,
+                ),
+              ],
+            ),
           ),
         ),
       ),

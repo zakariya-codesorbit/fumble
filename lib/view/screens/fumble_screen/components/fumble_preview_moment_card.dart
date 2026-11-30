@@ -21,6 +21,7 @@ class FumblePreviewMomentCard extends StatelessWidget {
     required this.locationLabel,
     this.locationPlaceholder = false,
     this.onLocationTap,
+    this.onDateTap,
     this.mapLocation,
     this.isLoading = false,
   });
@@ -30,6 +31,7 @@ class FumblePreviewMomentCard extends StatelessWidget {
   final String locationLabel;
   final bool locationPlaceholder;
   final VoidCallback? onLocationTap;
+  final VoidCallback? onDateTap;
 
   /// When set, shows an OSM map pin under the location row.
   final FumbleLocation? mapLocation;
@@ -84,10 +86,44 @@ class FumblePreviewMomentCard extends StatelessWidget {
               letterSpacing: 1.2,
             ),
             2.height,
-            dateLabel.toText(
-              fontSize: 16,
-              fontWeight: AppStyle.w500,
-              color: AppColors.textPrimary,
+            Builder(
+              builder: (context) {
+                final dateRow = Row(
+                  children: [
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: dateLabel.toText(
+                              fontSize: 16,
+                              fontWeight: AppStyle.w500,
+                              color: AppColors.textPrimary,
+                              maxLine: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (onDateTap != null) ...[
+                            8.width,
+                            SvgPicture.asset(
+                              AppIcons.iconEdit,
+                              width: 16,
+                              height: 16,
+                              colorFilter: const ColorFilter.mode(
+                                AppColors.textTertiary,
+                                BlendMode.srcIn,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+                final editDate = onDateTap;
+                if (editDate == null) return dateRow;
+                return dateRow.onPress(editDate);
+              },
             ),
             4.height,
             timeLabel.toText(

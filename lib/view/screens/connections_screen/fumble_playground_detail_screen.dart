@@ -9,8 +9,9 @@ import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
+import 'package:fumble/view/screens/my_fumble_screen/components/profile_actions.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
-import 'package:fumble/view/widgets/buttons/primary_button.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
@@ -47,6 +48,8 @@ class _FumblePlaygroundDetailScreenState
         PlaygroundAdventures.all.first;
     final connections =
         ref.watch(connectionsProvider).valueOrNull ?? const <Connection>[];
+    final aiCoins =
+        ref.watch(currentUserProfileProvider).valueOrNull?.aiCoins ?? 0;
     Connection? selected;
     for (final c in connections) {
       if (c.peerUid == _selectedPeerUid) {
@@ -61,7 +64,15 @@ class _FumblePlaygroundDetailScreenState
           title: adventure.title,
           showBack: true,
           onBack: pop,
-          centerTitle: true,
+          headingBelowActions: true,
+          titleFontSize: 18,
+          titleFontWeight: AppStyle.w800,
+          actions: [
+            AiCoinsBadge(
+              count: aiCoins,
+              onTap: ProfileActions.showAiImageComingSoon,
+            ),
+          ],
         ),
         body: ListView(
           padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 28.h),
@@ -89,10 +100,30 @@ class _FumblePlaygroundDetailScreenState
               textAlign: TextAlign.center,
             ),
             20.height,
-            PrimaryButton(
-              buttonName: AppConstant.generateAdventure,
-              onPressed: _comingSoon,
-              textSize: 14,
+            Center(
+              child: ElevatedButton(
+                onPressed: _comingSoon,
+                style: ElevatedButton.styleFrom(
+                  elevation: 0,
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.onPrimary,
+                  minimumSize: Size(0, 46.h),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 28.w,
+                    vertical: 12.h,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+                  ),
+                ),
+                child: AppConstant.generateAdventure.toText(
+                  color: AppColors.onPrimary,
+                  fontSize: 13,
+                  fontWeight: AppStyle.w700,
+                  letterSpacing: 0.6,
+                ),
+              ),
             ),
             24.height,
             Container(

@@ -44,15 +44,19 @@ class HalfFumbleDetailScreen extends ConsumerStatefulWidget {
 class _HalfFumbleDetailScreenState
     extends ConsumerState<HalfFumbleDetailScreen> {
   final _note = TextEditingController();
+  final _name = TextEditingController();
   final _location = TextEditingController();
   final _aiPrompt = TextEditingController();
   VoiceMemoryService? _voice;
   var _initializedNote = false;
+  var _nameSeeded = false;
   var _locationSeeded = false;
   var _seedingControllers = false;
   var _saving = false;
   var _sendingInvite = false;
+  var _editingName = false;
   var _editingLocation = false;
+  DateTime? _editedMoment;
   var _listening = false;
   var _aiTab = ConnectionAiTab.record;
 
@@ -61,15 +65,18 @@ class _HalfFumbleDetailScreenState
     super.initState();
     _voice = ref.read(voiceMemoryServiceProvider);
     _note.addListener(_onEdited);
+    _name.addListener(_onEdited);
     _location.addListener(_onEdited);
   }
 
   @override
   void dispose() {
     _note.removeListener(_onEdited);
+    _name.removeListener(_onEdited);
     _location.removeListener(_onEdited);
     unawaited(_voice?.stop());
     _note.dispose();
+    _name.dispose();
     _location.dispose();
     _aiPrompt.dispose();
     super.dispose();
@@ -86,6 +93,10 @@ class _HalfFumbleDetailScreenState
       if (!_initializedNote) {
         _note.text = half.personalNote?.trim() ?? '';
         _initializedNote = true;
+      }
+      if (!_nameSeeded) {
+        _name.text = half.name;
+        _nameSeeded = true;
       }
       if (!_locationSeeded) {
         final place = half.meetingLocation?.trim() ?? '';
@@ -126,6 +137,9 @@ class _HalfFumbleDetailScreenState
             halfFumbleId: half.id,
             personalNote: _note.text,
             meetingLocation: _location.text,
+            name: _name.text,
+            meetingDate: _editedMoment,
+            invitationId: half.invitationId,
           );
       if (!mounted) return;
       pop();
@@ -170,6 +184,51 @@ class _HalfFumbleDetailScreenState
   }
 
   void _aiComingSoon() => showAppToast(AppConstant.aiComingSoon);
+
+  Future<void> _editMoment(DateTime current) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      builder: (context, child) => _pickerTheme(context, child),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: _pickerTheme(context, child),
+        );
+      },
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _editedMoment = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
+  Widget _pickerTheme(BuildContext context, Widget? child) {
+    return Theme(
+      data: Theme.of(context).copyWith(
+        colorScheme: const ColorScheme.dark(
+          primary: AppColors.primary,
+          onPrimary: AppColors.onPrimary,
+          surface: AppColors.surfaceElevated,
+          onSurface: AppColors.textPrimary,
+        ),
+      ),
+      child: child ?? const SizedBox.shrink(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -221,12 +280,19 @@ class _HalfFumbleDetailScreenState
             final placeDirty =
                 currentPlace != savedPlace &&
                 currentPlace != AppConstant.enterFumbleLocation;
-            final dirty = noteDirty || placeDirty;
-            final displayName =
-                half.firstName.isNotEmpty ? half.firstName : half.name;
+            final currentName = _name.text.trim();
+            final nameDirty =
+                currentName.isNotEmpty && currentName != half.name.trim();
+            final editedMoment = _editedMoment;
+            final savedMoment = half.meetingDate ?? half.createdAt;
+            final momentDirty = editedMoment != null &&
+                !_sameMinute(editedMoment, savedMoment);
+            final dirty = noteDirty || placeDirty || nameDirty || momentDirty;
+            final shownName = currentName.isNotEmpty ? currentName : half.name;
+            final displayName = _firstName(shownName);
             final statusLabel =
                 AppConstant.halfFumbled(displayName).toUpperCase();
-            final moment = half.meetingDate ?? half.createdAt;
+            final moment = editedMoment ?? savedMoment;
             final dateLabel = DateFormat('d MMMM yyyy').format(moment);
             final timeLabel = DateFormat('HH:mm').format(moment);
             final hasLocation = _location.text.trim().isNotEmpty;
@@ -236,7 +302,6 @@ class _HalfFumbleDetailScreenState
             final hasWhatsApp = half.whatsApp.trim().isNotEmpty;
             final phone =
                 half.phone.trim().isNotEmpty ? half.phone.trim() : null;
-            final whatsApp = hasWhatsApp ? half.whatsApp.trim() : phone;
 
             return Column(
               children: [
@@ -249,20 +314,29 @@ class _HalfFumbleDetailScreenState
                         ConnectionAiHeroImage(onTap: _aiComingSoon),
                         16.height,
                         ProfileCardHeader(
-                          name: half.name,
+                          name: shownName,
                           eyebrow: statusLabel,
                           photoUrl: half.photoUrl,
                           bio: null,
                           phone: phone,
                           hideBioWhenEmpty: true,
                           showEmail: false,
+                          showNameEditIcon: !_saving,
+                          editingName: _editingName,
+                          nameController: _name,
+                          onNameTap: _saving
+                              ? null
+                              : () => setState(() => _editingName = true),
+                          onNameTapOutside: () =>
+                              setState(() => _editingName = false),
                           showWhatsAppIcon: hasWhatsApp,
                           emptyPhoneLabel: 'No phone number',
                           topSpacing: 0,
                           onCall: () => ConnectionDetailActions.call(phone),
                           onText: () => ConnectionDetailActions.text(phone),
-                          onWhatsApp: () =>
-                              ConnectionDetailActions.whatsApp(whatsApp),
+                          onWhatsApp: () => ConnectionDetailActions.whatsApp(
+                            hasWhatsApp ? half.whatsApp.trim() : null,
+                          ),
                         ),
                         if (half.status.canResend) ...[
                           16.height,
@@ -287,6 +361,8 @@ class _HalfFumbleDetailScreenState
                             timeLabel: timeLabel,
                             locationLabel: locationLabel,
                             locationPlaceholder: !hasLocation,
+                            onDateTap:
+                                _saving ? null : () => _editMoment(moment),
                             onLocationTap: _saving
                                 ? null
                                 : () =>
@@ -330,6 +406,20 @@ class _HalfFumbleDetailScreenState
   }
 }
 
+bool _sameMinute(DateTime a, DateTime b) {
+  return a.year == b.year &&
+      a.month == b.month &&
+      a.day == b.day &&
+      a.hour == b.hour &&
+      a.minute == b.minute;
+}
+
+String _firstName(String name) {
+  final parts = name.trim().split(RegExp(r'\s+'));
+  if (parts.isEmpty || parts.first.isEmpty) return name;
+  return parts.first;
+}
+
 class _SendFumbleInviteButton extends StatelessWidget {
   const _SendFumbleInviteButton({
     required this.onPressed,
@@ -342,13 +432,14 @@ class _SendFumbleInviteButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !isLoading;
-    return SizedBox(
-      width: double.infinity,
-      height: 52.h,
+    return Center(
       child: ElevatedButton(
         onPressed: enabled ? onPressed : null,
         style: ElevatedButton.styleFrom(
           elevation: 0,
+          minimumSize: Size(0, 48.h),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.symmetric(horizontal: 22.w, vertical: 12.h),
           backgroundColor: AppColors.primary,
           disabledBackgroundColor: AppColors.surfaceElevated,
           foregroundColor: AppColors.onPrimary,
@@ -367,7 +458,7 @@ class _SendFumbleInviteButton extends StatelessWidget {
                 ),
               )
             : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(AppIcons.send, size: 18),
                   10.width,

@@ -43,16 +43,20 @@ class ConnectionDetailScreen extends ConsumerStatefulWidget {
 class _ConnectionDetailScreenState
     extends ConsumerState<ConnectionDetailScreen> {
   final _note = TextEditingController();
+  final _name = TextEditingController();
   final _location = TextEditingController();
   final _aiPrompt = TextEditingController();
   StreamSubscription<bool>? _connectivitySub;
   VoiceMemoryService? _voice;
   var _extrasRequestId = 0;
   var _initializedNote = false;
+  var _nameSeeded = false;
   var _locationSeeded = false;
   var _seedingControllers = false;
   var _saving = false;
+  var _editingName = false;
   var _editingLocation = false;
+  DateTime? _editedMoment;
   var _listening = false;
   var _aiTab = ConnectionAiTab.record;
 
@@ -61,6 +65,7 @@ class _ConnectionDetailScreenState
     super.initState();
     _voice = ref.read(voiceMemoryServiceProvider);
     _note.addListener(_onNoteEdited);
+    _name.addListener(_onNoteEdited);
     _connectivitySub = ConnectionManager().connectionStream.listen((online) {
       if (!mounted || !online) return;
       unawaited(_loadPublicExtras());
@@ -76,8 +81,10 @@ class _ConnectionDetailScreenState
     _extrasRequestId++;
     _connectivitySub?.cancel();
     _note.removeListener(_onNoteEdited);
+    _name.removeListener(_onNoteEdited);
     unawaited(_voice?.stop());
     _note.dispose();
+    _name.dispose();
     _location.dispose();
     _aiPrompt.dispose();
     super.dispose();
@@ -128,6 +135,10 @@ class _ConnectionDetailScreenState
         _note.text = connection.note?.trim() ?? '';
         _initializedNote = true;
       }
+      if (!_nameSeeded) {
+        _name.text = connection.name;
+        _nameSeeded = true;
+      }
       if (_locationSeeded) return;
       final place = connection.fumblePlace?.trim() ?? '';
       if (place.isEmpty) return;
@@ -146,12 +157,59 @@ class _ConnectionDetailScreenState
       connection: connection,
       note: _note.text,
       fumblePlace: _location.text,
+      name: _name.text,
+      fumbledAt: _editedMoment,
     );
     if (!mounted) return;
     if (!ok) setState(() => _saving = false);
   }
 
   void _aiComingSoon() => showAppToast(AppConstant.aiComingSoon);
+
+  Future<void> _editMoment(DateTime current) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      builder: (context, child) => _pickerTheme(context, child),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: _pickerTheme(context, child),
+        );
+      },
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _editedMoment = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
+  Widget _pickerTheme(BuildContext context, Widget? child) {
+    return Theme(
+      data: Theme.of(context).copyWith(
+        colorScheme: const ColorScheme.dark(
+          primary: AppColors.primary,
+          onPrimary: AppColors.onPrimary,
+          surface: AppColors.surfaceElevated,
+          onSurface: AppColors.textPrimary,
+        ),
+      ),
+      child: child ?? const SizedBox.shrink(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -203,25 +261,34 @@ class _ConnectionDetailScreenState
             final placeDirty =
                 currentPlace != savedPlace &&
                 currentPlace != AppConstant.enterFumbleLocation;
-            final dirty = noteDirty || placeDirty;
-            final displayName = connection.firstName.isNotEmpty
-                ? connection.firstName
+            final currentName = _name.text.trim();
+            final nameDirty =
+                currentName.isNotEmpty && currentName != connection.name.trim();
+            final editedMoment = _editedMoment;
+            final momentDirty =
+                editedMoment != null &&
+                !_sameMinute(editedMoment, connection.fumbledAt);
+            final dirty = noteDirty || placeDirty || nameDirty || momentDirty;
+            final shownName = currentName.isNotEmpty
+                ? currentName
                 : connection.name;
+            final displayName = _firstName(shownName);
             final ownerUid =
                 ref.read(authServiceProvider).currentUser?.uid ?? '';
             final youInitiated = connection.youInitiated(ownerUid);
             final fumbleLabel = youInitiated
                 ? AppConstant.youFumbled(displayName)
                 : AppConstant.fumbledYou(displayName);
-            final dateLabel = DateFormat('d MMMM yyyy')
-                .format(connection.fumbledAt);
-            final timeLabel = DateFormat('HH:mm').format(connection.fumbledAt);
+            final moment = editedMoment ?? connection.fumbledAt;
+            final dateLabel = DateFormat('d MMMM yyyy').format(moment);
+            final timeLabel = DateFormat('HH:mm').format(moment);
             final hasLocation = _location.text.trim().isNotEmpty;
             final locationLabel = hasLocation
                 ? _location.text.trim()
                 : AppConstant.enterFumbleLocation;
-            final hasWhatsApp =
-                (connection.visibleWhatsApp?.trim().isNotEmpty ?? false);
+            final whatsAppNumber = connection.visibleWhatsApp?.trim();
+            final showWhatsApp =
+                whatsAppNumber != null && whatsAppNumber.isNotEmpty;
 
             return Column(
               children: [
@@ -230,18 +297,26 @@ class _ConnectionDetailScreenState
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     child: Column(
                       children: [
-                        8.height,
+                        22.height,
                         ConnectionAiHeroImage(onTap: _aiComingSoon),
                         16.height,
                         ProfileCardHeader(
-                          name: connection.name,
+                          name: shownName,
                           eyebrow: fumbleLabel.toUpperCase(),
                           photoUrl: connection.photoUrl,
                           bio: connection.bio,
                           phone: connection.visiblePhone,
                           hideBioWhenEmpty: true,
                           showEmail: false,
-                          showWhatsAppIcon: hasWhatsApp,
+                          showNameEditIcon: !_saving,
+                          editingName: _editingName,
+                          nameController: _name,
+                          onNameTap: _saving
+                              ? null
+                              : () => setState(() => _editingName = true),
+                          onNameTapOutside: () =>
+                              setState(() => _editingName = false),
+                          showWhatsAppIcon: showWhatsApp,
                           emptyPhoneLabel: 'No phone number',
                           topSpacing: 0,
                           onCall: () => ConnectionDetailActions.call(
@@ -251,7 +326,7 @@ class _ConnectionDetailScreenState
                             connection.visiblePhone,
                           ),
                           onWhatsApp: () => ConnectionDetailActions.whatsApp(
-                            connection.visibleWhatsApp,
+                            whatsAppNumber,
                           ),
                         ),
                         24.height,
@@ -269,6 +344,7 @@ class _ConnectionDetailScreenState
                             locationLabel: locationLabel,
                             locationPlaceholder: !hasLocation,
                             mapLocation: connection.fumbleLocation,
+                            onDateTap: _saving ? null : () => _editMoment(moment),
                             onLocationTap: _saving
                                 ? null
                                 : () => setState(() => _editingLocation = true),
@@ -309,6 +385,20 @@ class _ConnectionDetailScreenState
       ),
     );
   }
+}
+
+bool _sameMinute(DateTime a, DateTime b) {
+  return a.year == b.year &&
+      a.month == b.month &&
+      a.day == b.day &&
+      a.hour == b.hour &&
+      a.minute == b.minute;
+}
+
+String _firstName(String name) {
+  final parts = name.trim().split(RegExp(r'\s+'));
+  if (parts.isEmpty || parts.first.isEmpty) return name;
+  return parts.first;
 }
 
 class _LocationEditor extends StatelessWidget {
