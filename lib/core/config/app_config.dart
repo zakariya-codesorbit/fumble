@@ -18,7 +18,7 @@ abstract final class AppConfig {
 
   static const String databaseFileName = 'fumble.db';
   /// Local SQLite schema. Bump when adding connection columns / migrations.
-  static const int databaseSchemaVersion = 4;
+  static const int databaseSchemaVersion = 5;
 
   /// Prefix for encrypted QR wire format: `fumble:1.<ciphertext>`.
   static const String qrPrefix = 'fumble:';

@@ -27,8 +27,13 @@ class ConnectionAiGroupCard extends StatelessWidget {
     this.aiImageAsset = AppIcons.aiPlaceholder,
     this.aiVideoUrl = AppConstant.aiTestVideoUrl,
     this.showVideoTab = true,
+    this.isGeneratingImage = false,
+    this.isLockingImage = false,
+    this.canLockImage = false,
+    this.imageLocked = false,
     this.onRecordTap,
     this.onGenerateTap,
+    this.onLockImageTap,
     this.onRegenerateVideoTap,
     this.onEditTap,
   });
@@ -45,8 +50,13 @@ class ConnectionAiGroupCard extends StatelessWidget {
 
   /// When false (Half Fumble detail), only Record Memory + AI Generation.
   final bool showVideoTab;
+  final bool isGeneratingImage;
+  final bool isLockingImage;
+  final bool canLockImage;
+  final bool imageLocked;
   final VoidCallback? onRecordTap;
   final VoidCallback? onGenerateTap;
+  final VoidCallback? onLockImageTap;
   final VoidCallback? onRegenerateVideoTap;
   final VoidCallback? onEditTap;
 
@@ -106,7 +116,12 @@ class ConnectionAiGroupCard extends StatelessWidget {
                 promptController: promptController,
                 imageUrl: aiImageUrl,
                 imageAsset: aiImageAsset,
+                isGenerating: isGeneratingImage,
+                isLocking: isLockingImage,
+                canLock: canLockImage,
+                imageLocked: imageLocked,
                 onGenerateTap: onGenerateTap,
+                onLockTap: onLockImageTap,
                 onEditTap: onEditTap,
               ),
               ConnectionAiTab.video => _AiVideoPanel(
@@ -304,7 +319,12 @@ class _AiGenerationPanel extends StatelessWidget {
     required this.promptController,
     this.imageUrl,
     this.imageAsset,
+    this.isGenerating = false,
+    this.isLocking = false,
+    this.canLock = false,
+    this.imageLocked = false,
     this.onGenerateTap,
+    this.onLockTap,
     this.onEditTap,
   });
 
@@ -312,13 +332,19 @@ class _AiGenerationPanel extends StatelessWidget {
   final TextEditingController promptController;
   final String? imageUrl;
   final String? imageAsset;
+  final bool isGenerating;
+  final bool isLocking;
+  final bool canLock;
+  final bool imageLocked;
   final VoidCallback? onGenerateTap;
+  final VoidCallback? onLockTap;
   final VoidCallback? onEditTap;
 
   @override
   Widget build(BuildContext context) {
     final memory = noteController.text.trim();
     final quote = memory.isEmpty ? AppConstant.typeMemoryHint : '“$memory”';
+    final busy = isGenerating || isLocking;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -351,7 +377,7 @@ class _AiGenerationPanel extends StatelessWidget {
                         fontWeight: AppStyle.w600,
                         letterSpacing: 1,
                       )
-                      .onPress(onEditTap ?? () {}),
+                      .onPress(busy ? () {} : (onEditTap ?? () {})),
                 ],
               ),
               12.height,
@@ -373,7 +399,25 @@ class _AiGenerationPanel extends StatelessWidget {
           ),
         ),
         14.height,
-        _AiMediaFrame(imageUrl: imageUrl, imageAsset: imageAsset, height: 220),
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            _AiMediaFrame(
+              imageUrl: imageUrl,
+              imageAsset: imageAsset,
+              height: 220,
+            ),
+            if (isGenerating)
+              const SizedBox(
+                width: 32,
+                height: 32,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: AppColors.primary,
+                ),
+              ),
+          ],
+        ),
         14.height,
         AppConstant.addToIt.toText(
           color: AppColors.primary,
@@ -391,6 +435,7 @@ class _AiGenerationPanel extends StatelessWidget {
           ),
           child: TextField(
             controller: promptController,
+            enabled: !busy,
             maxLines: 3,
             minLines: 2,
             cursorColor: AppColors.primary,
@@ -417,10 +462,18 @@ class _AiGenerationPanel extends StatelessWidget {
         ),
         16.height,
         _OutlinedAiButton(
-          label: AppConstant.generate,
+          label: isGenerating ? AppConstant.generating : AppConstant.generate,
           icon: AppIcons.autoAwesome,
-          onTap: onGenerateTap,
+          onTap: busy ? null : onGenerateTap,
         ),
+        if (canLock || imageLocked) ...[
+          10.height,
+          _OutlinedAiButton(
+            label: imageLocked ? AppConstant.imageLocked : AppConstant.lockImage,
+            icon: imageLocked ? AppIcons.check : AppIcons.autoAwesome,
+            onTap: (imageLocked || busy) ? null : onLockTap,
+          ),
+        ],
       ],
     );
   }
@@ -660,6 +713,10 @@ class _OutlinedAiButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final color = enabled
+        ? AppColors.primary
+        : AppColors.primary.withValues(alpha: 0.45);
     return Center(
       child: Material(
         color: AppColors.clear,
@@ -671,15 +728,15 @@ class _OutlinedAiButton extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: 22.w, vertical: 12.h),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppStyle.radiusPill),
-              border: Border.all(color: AppColors.primary, width: 1.2),
+              border: Border.all(color: color, width: 1.2),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 18, color: AppColors.primary),
+                Icon(icon, size: 18, color: color),
                 8.width,
                 label.toText(
-                  color: AppColors.primary,
+                  color: color,
                   fontSize: 14,
                   fontWeight: AppStyle.w600,
                 ),

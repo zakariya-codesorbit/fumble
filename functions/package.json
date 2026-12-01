@@ -2,7 +2,7 @@
   "name": "fumble-functions",
   "description": "fumble Cloud Functions for secure fumble exchange",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "lib/index.js",
   "scripts": {

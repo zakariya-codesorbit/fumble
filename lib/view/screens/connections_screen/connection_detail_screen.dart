@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/connection.dart';
+import 'package:fumble/services/ai/ai_image_memory_service.dart';
 import 'package:fumble/services/network/connection_manager.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
@@ -59,6 +60,10 @@ class _ConnectionDetailScreenState
   DateTime? _editedMoment;
   var _listening = false;
   var _aiTab = ConnectionAiTab.record;
+  var _generatingImage = false;
+  var _lockingImage = false;
+  String? _previewAiImageUrl;
+  String? _previewGenerationId;
 
   @override
   void initState() {
@@ -165,6 +170,72 @@ class _ConnectionDetailScreenState
   }
 
   void _aiComingSoon() => showAppToast(AppConstant.aiComingSoon);
+
+  Future<void> _generateAiImage(Connection connection) async {
+    if (_generatingImage || _lockingImage) return;
+    final memory = _note.text.trim();
+    if (memory.length < 8) {
+      showAppToast(AppConstant.aiImageGenerateNeedMemory, isError: true);
+      setState(() => _aiTab = ConnectionAiTab.record);
+      return;
+    }
+    setState(() => _generatingImage = true);
+    try {
+      final result = await ref.read(aiImageMemoryServiceProvider).generate(
+            peerUid: connection.peerUid,
+            extraHint: _aiPrompt.text,
+          );
+      if (!mounted) return;
+      setState(() {
+        _previewAiImageUrl = result.imageUrl;
+        _previewGenerationId = result.generationId;
+        _generatingImage = false;
+        _aiTab = ConnectionAiTab.generation;
+      });
+      // Refresh profile so AppBar coins update after server deduction.
+      ref.invalidate(currentUserProfileProvider);
+      ref.invalidate(connectionsProvider);
+    } on AiImageMemoryException catch (e) {
+      if (!mounted) return;
+      setState(() => _generatingImage = false);
+      showAppToast(e.message, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _generatingImage = false);
+      showAppToast(AppConstant.somethingWrong, isError: true);
+    }
+  }
+
+  Future<void> _lockAiImage(Connection connection) async {
+    if (_lockingImage || _generatingImage) return;
+    final generationId = (_previewGenerationId ??
+            connection.aiImageGenerationId)
+        ?.trim();
+    if (generationId == null || generationId.isEmpty) return;
+    setState(() => _lockingImage = true);
+    try {
+      final result = await ref.read(aiImageMemoryServiceProvider).lock(
+            peerUid: connection.peerUid,
+            generationId: generationId,
+          );
+      if (!mounted) return;
+      setState(() {
+        _lockingImage = false;
+        _previewAiImageUrl = result.imageUrl;
+        _previewGenerationId = result.generationId;
+      });
+      ref.invalidate(connectionsProvider);
+      showAppToast(AppConstant.aiImageLockedToast);
+    } on AiImageMemoryException catch (e) {
+      if (!mounted) return;
+      setState(() => _lockingImage = false);
+      showAppToast(e.message, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _lockingImage = false);
+      showAppToast(AppConstant.somethingWrong, isError: true);
+    }
+  }
 
   Future<void> _editMoment(DateTime current) async {
     final date = await showDatePicker(
@@ -298,7 +369,12 @@ class _ConnectionDetailScreenState
                     child: Column(
                       children: [
                         22.height,
-                        ConnectionAiHeroImage(onTap: _aiComingSoon),
+                        ConnectionAiHeroImage(
+                          imageUrl: _previewAiImageUrl ?? connection.aiImageUrl,
+                          onTap: () => setState(
+                            () => _aiTab = ConnectionAiTab.generation,
+                          ),
+                        ),
                         16.height,
                         ProfileCardHeader(
                           name: shownName,
@@ -356,11 +432,34 @@ class _ConnectionDetailScreenState
                           noteController: _note,
                           promptController: _aiPrompt,
                           isListening: _listening,
-                          noteEnabled: !_saving && !_listening,
+                          noteEnabled: !_saving &&
+                              !_listening &&
+                              !_generatingImage &&
+                              !_lockingImage,
+                          aiImageUrl:
+                              _previewAiImageUrl ?? connection.aiImageUrl,
                           aiImageAsset: AppIcons.aiPlaceholder,
                           aiVideoUrl: AppConstant.aiTestVideoUrl,
-                          onRecordTap: _saving ? null : _toggleVoiceMemory,
-                          onGenerateTap: _aiComingSoon,
+                          isGeneratingImage: _generatingImage,
+                          isLockingImage: _lockingImage,
+                          imageLocked: connection.hasLockedAiImage &&
+                              (_previewGenerationId == null ||
+                                  _previewGenerationId ==
+                                      connection.aiImageGenerationId),
+                          canLockImage: !connection.hasLockedAiImage &&
+                              ((_previewAiImageUrl?.trim().isNotEmpty ??
+                                      false) &&
+                                  (_previewGenerationId?.trim().isNotEmpty ??
+                                      false)),
+                          onRecordTap: _saving || _generatingImage
+                              ? null
+                              : _toggleVoiceMemory,
+                          onGenerateTap: _saving
+                              ? null
+                              : () => _generateAiImage(connection),
+                          onLockImageTap: _saving
+                              ? null
+                              : () => _lockAiImage(connection),
                           onRegenerateVideoTap: _aiComingSoon,
                           onEditTap: () =>
                               setState(() => _aiTab = ConnectionAiTab.record),

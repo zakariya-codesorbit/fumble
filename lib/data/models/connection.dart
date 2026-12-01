@@ -30,6 +30,10 @@ class Connection {
     this.fumbleLocation,
     this.fumblePlace,
     this.initiatedBy,
+    this.aiImageUrl,
+    this.aiImageStoragePath,
+    this.aiImageGenerationId,
+    this.aiImageLockedAt,
     required this.fumbledAt,
     required this.updatedAt,
     required this.syncStatus,
@@ -57,9 +61,19 @@ class Connection {
   final String? fumblePlace;
   /// UID of who scanned / started the fumble. Same on both users' docs.
   final String? initiatedBy;
+
+  /// Locked AI Image Memory URL (Firebase Storage). Server-written only.
+  final String? aiImageUrl;
+  final String? aiImageStoragePath;
+  final String? aiImageGenerationId;
+  final DateTime? aiImageLockedAt;
+
   final DateTime fumbledAt;
   final DateTime updatedAt;
   final SyncStatus syncStatus;
+
+  bool get hasLockedAiImage =>
+      aiImageUrl != null && aiImageUrl!.trim().isNotEmpty;
 
   String get firstName {
     final parts = name.trim().split(RegExp(r'\s+'));
@@ -108,6 +122,10 @@ class Connection {
       fumbleLocation: FumbleLocation.fromFirestore(data['fumbleLocation']),
       fumblePlace: _blankToNull(data['fumblePlace'] as String?),
       initiatedBy: _blankToNull(data['initiatedBy'] as String?),
+      aiImageUrl: _blankToNull(data['aiImageUrl'] as String?),
+      aiImageStoragePath: _blankToNull(data['aiImageStoragePath'] as String?),
+      aiImageGenerationId: _blankToNull(data['aiImageGenerationId'] as String?),
+      aiImageLockedAt: _asDateTime(data['aiImageLockedAt']),
       fumbledAt: fumbledAt,
       updatedAt: _asDateTime(data['updatedAt']) ?? fumbledAt,
       syncStatus: SyncStatus.synced,
@@ -145,6 +163,15 @@ class Connection {
           : null,
       fumblePlace: _blankToNull(row['fumble_place'] as String?),
       initiatedBy: _blankToNull(row['initiated_by'] as String?),
+      aiImageUrl: _blankToNull(row['ai_image_url'] as String?),
+      aiImageStoragePath: _blankToNull(row['ai_image_storage_path'] as String?),
+      aiImageGenerationId:
+          _blankToNull(row['ai_image_generation_id'] as String?),
+      aiImageLockedAt: row['ai_image_locked_at'] is int
+          ? DateTime.fromMillisecondsSinceEpoch(
+              row['ai_image_locked_at'] as int,
+            )
+          : null,
       fumbledAt: createdAt,
       updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
       syncStatus: SyncStatus.values.firstWhere(
@@ -174,6 +201,10 @@ class Connection {
       'fumble_lng': fumbleLocation?.longitude,
       'fumble_place': fumblePlace,
       'initiated_by': initiatedBy,
+      'ai_image_url': aiImageUrl,
+      'ai_image_storage_path': aiImageStoragePath,
+      'ai_image_generation_id': aiImageGenerationId,
+      'ai_image_locked_at': aiImageLockedAt?.millisecondsSinceEpoch,
       'created_at': fumbledAt.millisecondsSinceEpoch,
       'updated_at': updatedAt.millisecondsSinceEpoch,
       'sync_status': syncStatus.name,
@@ -204,6 +235,14 @@ class Connection {
     bool clearFumblePlace = false,
     String? initiatedBy,
     bool clearInitiatedBy = false,
+    String? aiImageUrl,
+    bool clearAiImageUrl = false,
+    String? aiImageStoragePath,
+    bool clearAiImageStoragePath = false,
+    String? aiImageGenerationId,
+    bool clearAiImageGenerationId = false,
+    DateTime? aiImageLockedAt,
+    bool clearAiImageLockedAt = false,
     DateTime? fumbledAt,
     DateTime? updatedAt,
     SyncStatus? syncStatus,
@@ -234,6 +273,16 @@ class Connection {
       initiatedBy: clearInitiatedBy
           ? null
           : (initiatedBy ?? this.initiatedBy),
+      aiImageUrl: clearAiImageUrl ? null : (aiImageUrl ?? this.aiImageUrl),
+      aiImageStoragePath: clearAiImageStoragePath
+          ? null
+          : (aiImageStoragePath ?? this.aiImageStoragePath),
+      aiImageGenerationId: clearAiImageGenerationId
+          ? null
+          : (aiImageGenerationId ?? this.aiImageGenerationId),
+      aiImageLockedAt: clearAiImageLockedAt
+          ? null
+          : (aiImageLockedAt ?? this.aiImageLockedAt),
       fumbledAt: fumbledAt ?? this.fumbledAt,
       updatedAt: updatedAt ?? this.updatedAt,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -258,6 +307,10 @@ class Connection {
         fumbleLocation?.longitude == other.fumbleLocation?.longitude &&
         fumblePlace == other.fumblePlace &&
         initiatedBy == other.initiatedBy &&
+        aiImageUrl == other.aiImageUrl &&
+        aiImageStoragePath == other.aiImageStoragePath &&
+        aiImageGenerationId == other.aiImageGenerationId &&
+        aiImageLockedAt == other.aiImageLockedAt &&
         fumbledAt == other.fumbledAt &&
         syncStatus == other.syncStatus;
   }

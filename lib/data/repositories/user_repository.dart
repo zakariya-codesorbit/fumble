@@ -69,7 +69,7 @@ class UserRepository {
     bool? shareEmail,
     bool? shareWhatsApp,
     String? gender,
-    int? aiCoins,
+    // aiCoins is Functions/Admin-only — never accept from client callers.
     bool? voiceCloneReady,
   }) async {
     final userSnap = await _userRef(uid).get();
@@ -92,7 +92,6 @@ class UserRepository {
     if (shareEmail != null) data['shareEmail'] = shareEmail;
     if (shareWhatsApp != null) data['shareWhatsApp'] = shareWhatsApp;
     if (gender != null) data['gender'] = gender;
-    if (aiCoins != null) data['aiCoins'] = aiCoins;
     if (voiceCloneReady != null) data['voiceCloneReady'] = voiceCloneReady;
 
     final nextName = name?.trim() ?? current.name;

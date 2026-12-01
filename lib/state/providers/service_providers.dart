@@ -19,7 +19,12 @@ import '../../services/half_fumble/invite_link_service.dart';
 import '../../services/offline/connection_sync.dart';
 import '../../services/offline/offline_fumble_queue.dart';
 import '../../services/speech/voice_memory_service.dart';
+import '../../services/ai/ai_image_memory_service.dart';
 import '../../services/storage/profile_photo_service.dart';
+
+final aiImageMemoryServiceProvider = Provider<AiImageMemoryService>((ref) {
+  return AiImageMemoryService();
+});
 
 final voiceMemoryServiceProvider = Provider<VoiceMemoryService>((ref) {
   final service = VoiceMemoryService();

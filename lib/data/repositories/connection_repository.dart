@@ -618,6 +618,23 @@ class ConnectionRepository {
         initiatedBy: RepoUtils.filled(remote.initiatedBy)
             ? remote.initiatedBy
             : local.initiatedBy,
+        // AI image lock fields are server-authored — always prefer remote.
+        aiImageUrl: remote.aiImageUrl ?? local.aiImageUrl,
+        clearAiImageUrl: !RepoUtils.filled(remote.aiImageUrl) &&
+            !RepoUtils.filled(local.aiImageUrl),
+        aiImageStoragePath:
+            remote.aiImageStoragePath ?? local.aiImageStoragePath,
+        clearAiImageStoragePath:
+            !RepoUtils.filled(remote.aiImageStoragePath) &&
+                !RepoUtils.filled(local.aiImageStoragePath),
+        aiImageGenerationId:
+            remote.aiImageGenerationId ?? local.aiImageGenerationId,
+        clearAiImageGenerationId:
+            !RepoUtils.filled(remote.aiImageGenerationId) &&
+                !RepoUtils.filled(local.aiImageGenerationId),
+        aiImageLockedAt: remote.aiImageLockedAt ?? local.aiImageLockedAt,
+        clearAiImageLockedAt:
+            remote.aiImageLockedAt == null && local.aiImageLockedAt == null,
         fumbledAt: remote.fumbledAt,
         updatedAt: remote.updatedAt,
         syncStatus: SyncStatus.synced,

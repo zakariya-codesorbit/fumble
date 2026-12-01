@@ -21,5 +21,14 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
+
+    // AI Image Memory assets — written only by Cloud Functions (Admin SDK).
+    // Encounter participants may read; clients cannot write.
+    match /users/{userId}/connections/{peerId}/aiImages/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.uid == userId || request.auth.uid == peerId);
+      allow write: if false;
+      allow delete: if false;
+    }
   }
 }

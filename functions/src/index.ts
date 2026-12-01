@@ -6,6 +6,12 @@ import { randomBytes } from "crypto";
 admin.initializeApp();
 setGlobalOptions({ region: "us-central1" });
 
+export {
+  generateAiImageMemory,
+  lockAiImageMemory,
+  getAiImageGenerationStatus,
+} from "./aiImageMemory";
+
 const db = admin.firestore();
 
 function requireAuth(request: { auth?: { uid: string } }): string {

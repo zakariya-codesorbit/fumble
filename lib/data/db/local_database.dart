@@ -75,6 +75,10 @@ class LocalDatabase {
         initiated_by TEXT,
         note TEXT,
         note_updated_at INTEGER,
+        ai_image_url TEXT,
+        ai_image_storage_path TEXT,
+        ai_image_generation_id TEXT,
+        ai_image_locked_at INTEGER,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         sync_status TEXT NOT NULL,
@@ -117,6 +121,25 @@ class LocalDatabase {
     if (!names.contains('share_whatsapp')) {
       await db.execute(
         'ALTER TABLE connections ADD COLUMN share_whatsapp INTEGER NOT NULL DEFAULT 1',
+      );
+    }
+    // v5: locked AI Image Memory fields (server-authored).
+    if (!names.contains('ai_image_url')) {
+      await db.execute('ALTER TABLE connections ADD COLUMN ai_image_url TEXT');
+    }
+    if (!names.contains('ai_image_storage_path')) {
+      await db.execute(
+        'ALTER TABLE connections ADD COLUMN ai_image_storage_path TEXT',
+      );
+    }
+    if (!names.contains('ai_image_generation_id')) {
+      await db.execute(
+        'ALTER TABLE connections ADD COLUMN ai_image_generation_id TEXT',
+      );
+    }
+    if (!names.contains('ai_image_locked_at')) {
+      await db.execute(
+        'ALTER TABLE connections ADD COLUMN ai_image_locked_at INTEGER',
       );
     }
   }

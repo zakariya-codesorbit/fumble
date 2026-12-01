@@ -429,6 +429,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
                             _FumbledRow(:final connection) => ConnectionTile(
                               connection: connection,
                               ownerUid: ownerUid,
+                              aiImageUrl: connection.aiImageUrl,
                               onTap: () => ConnectionActions.openDetail(
                                 connection.peerUid,
                               ),

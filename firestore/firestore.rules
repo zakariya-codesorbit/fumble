@@ -36,6 +36,26 @@ service cloud.firestore {
         && request.resource.data.email is string;
     }
 
+    // AI image lock fields are Functions/Admin-only.
+    function connectionAiFieldsUntouched() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny([
+            'aiImageUrl',
+            'aiImageStoragePath',
+            'aiImageGenerationId',
+            'aiImageLockedAt'
+          ]);
+    }
+
+    function connectionAiFieldsAbsentOnCreate() {
+      return !request.resource.data.keys().hasAny([
+        'aiImageUrl',
+        'aiImageStoragePath',
+        'aiImageGenerationId',
+        'aiImageLockedAt'
+      ]);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
@@ -54,11 +74,12 @@ service cloud.firestore {
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 80;
 
-      // Owner may update profile fields but cannot change email identity.
+      // Owner may update profile fields but cannot change email identity
+      // or manipulate AI coin balance (Functions/Admin only).
       allow update: if isOwner(userId)
         && request.resource.data.email == resource.data.email
         && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['email', 'fumbleCode', 'createdAt']);
+            .hasAny(['email', 'fumbleCode', 'createdAt', 'aiCoins']);
 
       allow delete: if isOwner(userId);
 
@@ -66,20 +87,33 @@ service cloud.firestore {
         allow read: if isOwner(userId);
 
         // Owner adds peer card to their own list.
-        allow create, update: if isOwner(userId)
-          && isValidConnectionPayload(peerId);
+        allow create: if isOwner(userId)
+          && isValidConnectionPayload(peerId)
+          && connectionAiFieldsAbsentOnCreate();
+
+        allow update: if isOwner(userId)
+          && isValidConnectionPayload(peerId)
+          && connectionAiFieldsUntouched();
 
         // Peer creates their card on the owner's list (full fumble payload).
         allow create: if isSignedIn()
           && request.auth.uid == peerId
-          && isValidConnectionPayload(peerId);
+          && isValidConnectionPayload(peerId)
+          && connectionAiFieldsAbsentOnCreate();
 
         // Peer updates their own card fields (photo, share toggles, etc.).
         allow update: if isSignedIn()
           && request.auth.uid == peerId
-          && isValidConnectionProfileSync(peerId);
+          && isValidConnectionProfileSync(peerId)
+          && connectionAiFieldsUntouched();
 
         allow delete: if isOwner(userId) || request.auth.uid == peerId;
+
+        // AI image generation jobs — owner read only; writes via Admin SDK.
+        match /aiImageGenerations/{generationId} {
+          allow read: if isOwner(userId);
+          allow write: if false;
+        }
       }
 
       match /halfFumbles/{halfId} {

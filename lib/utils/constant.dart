@@ -182,10 +182,16 @@ abstract final class AppConstant {
   static const String videoPlaysMoment =
       'The video plays this moment back: where you met, when, and what you remember.';
   static const String generate = 'Generate';
+  static const String generating = 'Generating…';
+  static const String lockImage = 'Lock Image';
+  static const String imageLocked = 'Image locked';
   static const String regenerateVideo = 'Regenerate video';
   static const String editLabel = 'EDIT';
   static const String aiImagePlaceholder = 'Fumble AI image';
   static const String aiComingSoon = 'AI generation is coming soon.';
+  static const String aiImageGenerateNeedMemory =
+      'Record a memory before generating an AI image.';
+  static const String aiImageLockedToast = 'AI Image Memory locked for this Fumble.';
 
   /// Temporary media used until real FalAI output is wired.
   static const String aiTestVideoUrl =
