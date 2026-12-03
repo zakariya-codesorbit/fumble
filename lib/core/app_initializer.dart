@@ -12,6 +12,7 @@ import '../data/db/local_prefs.dart';
 import '../firebase_options.dart';
 import '../services/analytics/analytics_service.dart';
 import '../services/crashlytics/crashlytics_service.dart';
+import '../services/firebase/app_check_service.dart';
 import '../services/network/connection_manager.dart';
 import 'config/app_config.dart';
 
@@ -41,12 +42,11 @@ abstract final class AppInitializer {
         // do not. Clear the orphaned session on a true fresh install.
         await _clearOrphanedAuthIfFreshInstall();
 
+        // App Check must activate before callables / protected Firebase APIs.
+        await AppCheckService.instance.initialize();
         await Future.wait([
           AnalyticsService.instance.initialize(),
           CrashlyticsService.instance.initialize(),
-          // App Check is optional until the API + debug tokens are set up
-          // in Firebase Console. Skipping avoids noisy 403s on Spark projects.
-          // AppCheckService.instance.initialize(),
         ]);
       }
     } catch (e, st) {

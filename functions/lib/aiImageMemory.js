@@ -208,7 +208,7 @@ async function refundTokens(params) {
  * Auth + encounter ownership + token reservation are enforced server-side.
  */
 exports.generateAiImageMemory = (0, https_1.onCall)({
-    enforceAppCheck: false,
+    enforceAppCheck: true,
     secrets: [exports.falKey],
     timeoutSeconds: 300,
     memory: "1GiB",
@@ -352,7 +352,7 @@ exports.generateAiImageMemory = (0, https_1.onCall)({
  * Lock a successfully generated AI image as the encounter's selected memory.
  * Writes the locked reference onto both users' connection docs (Admin SDK).
  */
-exports.lockAiImageMemory = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.lockAiImageMemory = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
     const uid = requireAuth(request);
     const peerUid = String(request.data?.peerUid ?? "").trim();
     const generationId = String(request.data?.generationId ?? "").trim();
@@ -410,7 +410,7 @@ exports.lockAiImageMemory = (0, https_1.onCall)({ enforceAppCheck: false }, asyn
 /**
  * Read generation status for the caller's own job.
  */
-exports.getAiImageGenerationStatus = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.getAiImageGenerationStatus = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
     const uid = requireAuth(request);
     const peerUid = String(request.data?.peerUid ?? "").trim();
     const generationId = String(request.data?.generationId ?? "").trim();

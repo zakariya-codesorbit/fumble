@@ -1,17 +1,16 @@
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/foundation.dart';
 
-/// App Check — intentionally off until you enable the App Check API and
-/// register debug tokens in Firebase Console.
+/// Firebase App Check — required for callable Cloud Functions when
+/// `enforceAppCheck: true` is set on the backend.
 ///
-/// Call [initialize] only after:
-/// 1. Enabling App Check for the Android/iOS apps
-/// 2. Registering the debug token printed in logcat (debug builds)
+/// Debug builds use the debug provider. Register the printed debug token in
+/// Firebase Console → App Check → Manage debug tokens.
 class AppCheckService {
   AppCheckService._();
   static final AppCheckService instance = AppCheckService._();
 
-  static const bool enabled = false;
+  static const bool enabled = true;
 
   Future<void> initialize() async {
     if (!enabled) {
@@ -25,8 +24,16 @@ class AppCheckService {
             : const AndroidPlayIntegrityProvider(),
         providerApple: kDebugMode
             ? const AppleDebugProvider()
-            : const AppleAppAttestProvider(),
+            : const AppleAppAttestWithDeviceCheckFallbackProvider(),
       );
+      if (kDebugMode) {
+        // Forces a token fetch so the native debug token is logged for Console registration.
+        final token = await FirebaseAppCheck.instance.getToken(true);
+        debugPrint(
+          '[AppCheck] debug token ready '
+          '(len=${token?.length ?? 0}). Also check native logs for the UUID to register.',
+        );
+      }
     } catch (e) {
       debugPrint('[AppCheck] init failed: $e');
     }

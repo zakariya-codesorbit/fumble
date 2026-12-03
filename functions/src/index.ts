@@ -30,7 +30,7 @@ function newfumbleCode(): string {
  * Returns only minimal preview fields.
  */
 export const resolveFumble = onCall(
-  { enforceAppCheck: false },
+  { enforceAppCheck: true },
   async (request) => {
     const scannerUid = requireAuth(request);
     const fumbleCode = String(request.data?.fumbleCode ?? "")
@@ -98,7 +98,7 @@ export const resolveFumble = onCall(
  * Atomically create both connection cards for a validated session.
  */
 export const completeFumble = onCall(
-  { enforceAppCheck: false },
+  { enforceAppCheck: true },
   async (request) => {
     const scannerUid = requireAuth(request);
     const sessionId = String(request.data?.sessionId ?? "").trim();
@@ -216,7 +216,7 @@ export const completeFumble = onCall(
  * Rotate the caller's fumble identity code.
  */
 export const rotateFumbleCode = onCall(
-  { enforceAppCheck: false },
+  { enforceAppCheck: true },
   async (request) => {
     const uid = requireAuth(request);
     const code = newfumbleCode();
@@ -233,7 +233,7 @@ export const rotateFumbleCode = onCall(
  * Client currently performs an equivalent batch with Firestore rules; keep this for production hardening.
  */
 export const acceptHalfFumble = onCall(
-  { enforceAppCheck: false },
+  { enforceAppCheck: true },
   async (request) => {
     const uid = requireAuth(request);
     const invitationId = String(request.data?.invitationId ?? "").trim();

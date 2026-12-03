@@ -58,7 +58,7 @@ function newfumbleCode() {
  * Validate a fumble code and open a short-lived exchange session.
  * Returns only minimal preview fields.
  */
-exports.resolveFumble = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.resolveFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
     const scannerUid = requireAuth(request);
     const fumbleCode = String(request.data?.fumbleCode ?? "")
         .trim()
@@ -111,7 +111,7 @@ exports.resolveFumble = (0, https_1.onCall)({ enforceAppCheck: false }, async (r
 /**
  * Atomically create both connection cards for a validated session.
  */
-exports.completeFumble = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.completeFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
     const scannerUid = requireAuth(request);
     const sessionId = String(request.data?.sessionId ?? "").trim();
     if (!sessionId) {
@@ -206,7 +206,7 @@ exports.completeFumble = (0, https_1.onCall)({ enforceAppCheck: false }, async (
 /**
  * Rotate the caller's fumble identity code.
  */
-exports.rotateFumbleCode = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.rotateFumbleCode = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
     const uid = requireAuth(request);
     const code = newfumbleCode();
     await db.collection("users").doc(uid).update({
@@ -219,7 +219,7 @@ exports.rotateFumbleCode = (0, https_1.onCall)({ enforceAppCheck: false }, async
  * Server-authoritative Half Fumble acceptance (preferred when Blaze + Functions are enabled).
  * Client currently performs an equivalent batch with Firestore rules; keep this for production hardening.
  */
-exports.acceptHalfFumble = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.acceptHalfFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
     const uid = requireAuth(request);
     const invitationId = String(request.data?.invitationId ?? "").trim();
     const rawToken = String(request.data?.token ?? "").trim();

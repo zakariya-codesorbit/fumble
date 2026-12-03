@@ -231,7 +231,7 @@ async function refundTokens(params: {
  */
 export const generateAiImageMemory = onCall(
   {
-    enforceAppCheck: false,
+    enforceAppCheck: true,
     secrets: [falKey],
     timeoutSeconds: 300,
     memory: "1GiB",
@@ -407,7 +407,7 @@ export const generateAiImageMemory = onCall(
  * Writes the locked reference onto both users' connection docs (Admin SDK).
  */
 export const lockAiImageMemory = onCall(
-  { enforceAppCheck: false },
+  { enforceAppCheck: true },
   async (request) => {
     const uid = requireAuth(request);
     const peerUid = String(request.data?.peerUid ?? "").trim();
@@ -492,7 +492,7 @@ export const lockAiImageMemory = onCall(
  * Read generation status for the caller's own job.
  */
 export const getAiImageGenerationStatus = onCall(
-  { enforceAppCheck: false },
+  { enforceAppCheck: true },
   async (request) => {
     const uid = requireAuth(request);
     const peerUid = String(request.data?.peerUid ?? "").trim();
