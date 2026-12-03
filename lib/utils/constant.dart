@@ -192,6 +192,22 @@ abstract final class AppConstant {
   static const String aiImageGenerateNeedMemory =
       'Record a memory before generating an AI image.';
   static const String aiImageLockedToast = 'AI Image Memory locked for this Fumble.';
+  static const String aiImageProviderNoCredit =
+      'AI image generation is temporarily unavailable. Our image provider has no credit left — please try again later.';
+
+  /// Rotating status lines shown while AI Image Memory is generating.
+  static const List<String> aiImageGeneratingMessages = [
+    'Painting your memory into a scene…',
+    'Matching faces from both headshots…',
+    'Recreating where you met…',
+    'Setting the light and mood…',
+    'Keeping both of you recognizable…',
+    'Framing the moment like a photograph…',
+    'Stitching memory and place together…',
+    'Bringing your encounter back to life…',
+    'Almost there — refining the details…',
+    'One last pass for a natural look…',
+  ];
 
   /// Temporary media used until real FalAI output is wired.
   static const String aiTestVideoUrl =

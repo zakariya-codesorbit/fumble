@@ -1,6 +1,8 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:fumble/utils/constant.dart';
+
 /// Client for Phase 1 AI Image Memory Cloud Functions.
 ///
 /// Never talks to Fal.ai directly — all generation runs on the backend.
@@ -15,6 +17,10 @@ class AiImageMemoryService {
     required String peerUid,
     String? extraHint,
   }) async {
+    debugPrint(
+      '[AiImageMemory] generate start peerUid=$peerUid '
+      'extraHintLen=${extraHint?.trim().length ?? 0}',
+    );
     try {
       final callable = _functions.httpsCallable(
         'generateAiImageMemory',
@@ -26,8 +32,13 @@ class AiImageMemoryService {
           'extraHint': extraHint.trim(),
       });
       final data = Map<String, dynamic>.from(result.data as Map);
+      debugPrint('[AiImageMemory] generate success data=$data');
       return AiImageGenerationResult.fromMap(data);
     } on FirebaseFunctionsException catch (e) {
+      debugPrint(
+        '[AiImageMemory] generate FirebaseFunctionsException '
+        'code=${e.code} message=${e.message} details=${e.details}',
+      );
       throw AiImageMemoryException(_mapError(e));
     } catch (e, st) {
       debugPrint('AiImageMemoryService.generate failed: $e\n$st');
@@ -52,6 +63,10 @@ class AiImageMemoryService {
         locked: data['locked'] == true,
       );
     } on FirebaseFunctionsException catch (e) {
+      debugPrint(
+        '[AiImageMemory] lock FirebaseFunctionsException '
+        'code=${e.code} message=${e.message} details=${e.details}',
+      );
       throw AiImageMemoryException(_mapError(e));
     } catch (e, st) {
       debugPrint('AiImageMemoryService.lock failed: $e\n$st');
@@ -81,12 +96,21 @@ class AiImageMemoryService {
 
   String _mapError(FirebaseFunctionsException e) {
     final message = (e.message ?? '').trim();
+    final lower = message.toLowerCase();
+    if (lower.contains('no credit') ||
+        lower.contains('exhausted balance') ||
+        lower.contains('provider billing') ||
+        lower.contains('user is locked')) {
+      return AppConstant.aiImageProviderNoCredit;
+    }
     if (message.isNotEmpty) return message;
     return switch (e.code) {
       'unauthenticated' => 'Please sign in again.',
       'permission-denied' => 'You do not have access to this encounter.',
       'failed-precondition' => 'AI image generation is not available yet.',
       'resource-exhausted' => 'Too many requests. Try again shortly.',
+      'internal' =>
+        'AI image generation failed. Please try again in a moment.',
       _ => 'Something went wrong. Please try again.',
     };
   }

@@ -5,6 +5,7 @@ import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/view/screens/connections_screen/components/ai_image_generating_overlay.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_record_memory.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
@@ -405,15 +406,13 @@ class _AiGenerationPanel extends StatelessWidget {
             _AiMediaFrame(
               imageUrl: imageUrl,
               imageAsset: imageAsset,
-              height: 220,
+              height: isGenerating ? 248 : 220,
             ),
             if (isGenerating)
-              const SizedBox(
-                width: 32,
-                height: 32,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: AppColors.primary,
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: const AiImageGeneratingOverlay(),
                 ),
               ),
           ],

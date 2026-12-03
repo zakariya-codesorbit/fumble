@@ -28,11 +28,12 @@ class LocalDatabase {
         await _createConnections(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
+        // Schema is created complete at v1. Keep column backfill for
+        // leftover local DBs from earlier unpublished installs.
         if (oldVersion < 1) {
           await _createPendingFumbles(db);
           await _createConnections(db);
         }
-        // v2: initiated_by (+ any missing columns from earlier builds).
         await _ensureConnectionColumns(db);
       },
       onOpen: (db) async {

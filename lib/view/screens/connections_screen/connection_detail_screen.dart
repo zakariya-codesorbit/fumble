@@ -179,12 +179,20 @@ class _ConnectionDetailScreenState
       setState(() => _aiTab = ConnectionAiTab.record);
       return;
     }
+    final localCoins = ref
+        .read(currentUserProfileProvider)
+        .valueOrNull
+        ?.aiCoins;
+    debugPrint(
+      '[AiImageMemory] UI generate tap '
+      'peerUid=${connection.peerUid} localAiCoins=$localCoins '
+      'memoryLen=${memory.length}',
+    );
     setState(() => _generatingImage = true);
     try {
-      final result = await ref.read(aiImageMemoryServiceProvider).generate(
-            peerUid: connection.peerUid,
-            extraHint: _aiPrompt.text,
-          );
+      final result = await ref
+          .read(aiImageMemoryServiceProvider)
+          .generate(peerUid: connection.peerUid, extraHint: _aiPrompt.text);
       if (!mounted) return;
       setState(() {
         _previewAiImageUrl = result.imageUrl;
@@ -196,10 +204,12 @@ class _ConnectionDetailScreenState
       ref.invalidate(currentUserProfileProvider);
       ref.invalidate(connectionsProvider);
     } on AiImageMemoryException catch (e) {
+      debugPrint('[AiImageMemory] UI generate error toast="${e.message}"');
       if (!mounted) return;
       setState(() => _generatingImage = false);
       showAppToast(e.message, isError: true);
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('[AiImageMemory] UI generate unexpected: $e\n$st');
       if (!mounted) return;
       setState(() => _generatingImage = false);
       showAppToast(AppConstant.somethingWrong, isError: true);
@@ -208,16 +218,14 @@ class _ConnectionDetailScreenState
 
   Future<void> _lockAiImage(Connection connection) async {
     if (_lockingImage || _generatingImage) return;
-    final generationId = (_previewGenerationId ??
-            connection.aiImageGenerationId)
-        ?.trim();
+    final generationId =
+        (_previewGenerationId ?? connection.aiImageGenerationId)?.trim();
     if (generationId == null || generationId.isEmpty) return;
     setState(() => _lockingImage = true);
     try {
-      final result = await ref.read(aiImageMemoryServiceProvider).lock(
-            peerUid: connection.peerUid,
-            generationId: generationId,
-          );
+      final result = await ref
+          .read(aiImageMemoryServiceProvider)
+          .lock(peerUid: connection.peerUid, generationId: generationId);
       if (!mounted) return;
       setState(() {
         _lockingImage = false;
@@ -401,9 +409,8 @@ class _ConnectionDetailScreenState
                           onText: () => ConnectionDetailActions.text(
                             connection.visiblePhone,
                           ),
-                          onWhatsApp: () => ConnectionDetailActions.whatsApp(
-                            whatsAppNumber,
-                          ),
+                          onWhatsApp: () =>
+                              ConnectionDetailActions.whatsApp(whatsAppNumber),
                         ),
                         24.height,
                         if (_editingLocation)
@@ -420,7 +427,9 @@ class _ConnectionDetailScreenState
                             locationLabel: locationLabel,
                             locationPlaceholder: !hasLocation,
                             mapLocation: connection.fumbleLocation,
-                            onDateTap: _saving ? null : () => _editMoment(moment),
+                            onDateTap: _saving
+                                ? null
+                                : () => _editMoment(moment),
                             onLocationTap: _saving
                                 ? null
                                 : () => setState(() => _editingLocation = true),
@@ -432,7 +441,8 @@ class _ConnectionDetailScreenState
                           noteController: _note,
                           promptController: _aiPrompt,
                           isListening: _listening,
-                          noteEnabled: !_saving &&
+                          noteEnabled:
+                              !_saving &&
                               !_listening &&
                               !_generatingImage &&
                               !_lockingImage,
@@ -442,11 +452,13 @@ class _ConnectionDetailScreenState
                           aiVideoUrl: AppConstant.aiTestVideoUrl,
                           isGeneratingImage: _generatingImage,
                           isLockingImage: _lockingImage,
-                          imageLocked: connection.hasLockedAiImage &&
+                          imageLocked:
+                              connection.hasLockedAiImage &&
                               (_previewGenerationId == null ||
                                   _previewGenerationId ==
                                       connection.aiImageGenerationId),
-                          canLockImage: !connection.hasLockedAiImage &&
+                          canLockImage:
+                              !connection.hasLockedAiImage &&
                               ((_previewAiImageUrl?.trim().isNotEmpty ??
                                       false) &&
                                   (_previewGenerationId?.trim().isNotEmpty ??

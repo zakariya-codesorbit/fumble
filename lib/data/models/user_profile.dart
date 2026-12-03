@@ -97,7 +97,9 @@ class UserProfile {
       shareEmail: data['shareEmail'] as bool? ?? true,
       shareWhatsApp: data['shareWhatsApp'] as bool? ?? true,
       gender: _normalizeGender(data['gender'] as String?),
-      aiCoins: (data['aiCoins'] as num?)?.toInt() ?? 100,
+      // Must match server: missing field means unset (0), not a fake 100.
+      // New profiles write aiCoins on create; generate seeds older accounts.
+      aiCoins: (data['aiCoins'] as num?)?.toInt() ?? 0,
       voiceCloneReady: data['voiceCloneReady'] as bool? ?? false,
       createdAt: _asDateTime(data['createdAt']),
       lastActiveAt: _asDateTime(data['lastActiveAt']),
@@ -207,7 +209,7 @@ class UserProfile {
       shareEmail: json['shareEmail'] as bool? ?? true,
       shareWhatsApp: json['shareWhatsApp'] as bool? ?? true,
       gender: _normalizeGender(json['gender'] as String?),
-      aiCoins: (json['aiCoins'] as num?)?.toInt() ?? 100,
+      aiCoins: (json['aiCoins'] as num?)?.toInt() ?? 0,
       voiceCloneReady: json['voiceCloneReady'] as bool? ?? false,
       createdAt: createdAtMs is int
           ? DateTime.fromMillisecondsSinceEpoch(createdAtMs)

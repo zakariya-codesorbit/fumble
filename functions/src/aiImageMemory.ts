@@ -132,6 +132,18 @@ async function callFalGenerate(params: {
   if (!response.ok) {
     const body = await response.text().catch(() => "");
     console.error("Fal.ai error", response.status, body.slice(0, 500));
+    const lower = body.toLowerCase();
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      lower.includes("exhausted balance") ||
+      lower.includes("user is locked")
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "AI image generation is temporarily unavailable. Our image provider has no credit left — please try again later."
+      );
+    }
     throw new HttpsError(
       "internal",
       "Image generation failed. Please try again."
@@ -269,11 +281,34 @@ export const generateAiImageMemory = onCall(
       if (!userSnap.exists) {
         throw new HttpsError("not-found", "User profile missing.");
       }
-      const coins = Number(userSnap.data()?.aiCoins ?? 0);
-      if (coins < IMAGE_GENERATION_TOKEN_COST) {
+      const rawCoins = userSnap.data()?.aiCoins;
+      const hasAiCoinsField = rawCoins !== undefined && rawCoins !== null;
+      // Existing users created before aiCoins may have no field. Flutter showed
+      // a client-side default of 100; seed once so server balance matches.
+      const DEFAULT_AI_COINS = 100;
+      const coins = hasAiCoinsField
+        ? Number(rawCoins)
+        : DEFAULT_AI_COINS;
+      console.info("generateAiImageMemory token check", {
+        uid,
+        peerUid,
+        rawAiCoins: rawCoins ?? null,
+        parsedCoins: coins,
+        cost: IMAGE_GENERATION_TOKEN_COST,
+        hasAiCoinsField,
+        seededDefault: !hasAiCoinsField,
+      });
+      if (!Number.isFinite(coins) || coins < IMAGE_GENERATION_TOKEN_COST) {
+        console.warn("generateAiImageMemory insufficient coins", {
+          uid,
+          peerUid,
+          rawAiCoins: rawCoins ?? null,
+          parsedCoins: coins,
+          cost: IMAGE_GENERATION_TOKEN_COST,
+        });
         throw new HttpsError(
           "failed-precondition",
-          "Not enough AI coins for image generation."
+          `Not enough AI coins for image generation. balance=${Number.isFinite(coins) ? coins : 0} cost=${IMAGE_GENERATION_TOKEN_COST}`
         );
       }
       tx.update(userRef, {
