@@ -166,7 +166,6 @@ class _AddSomeoneScreenState extends ConsumerState<AddSomeoneScreen> {
         context: context,
         invitedEmail: result.invitedEmail,
         storeUrl: result.storeUrl,
-        appLink: result.appLink,
         phone: phone,
         whatsApp: whatsApp,
       );

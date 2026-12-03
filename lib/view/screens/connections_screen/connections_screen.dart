@@ -166,7 +166,6 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
         context: context,
         invitedEmail: shared.invitedEmail,
         storeUrl: shared.storeUrl,
-        appLink: shared.appLink,
         phone: half.phone,
         whatsApp: half.whatsApp,
       );

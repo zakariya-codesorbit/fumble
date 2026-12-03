@@ -246,14 +246,13 @@ abstract final class AppConstant {
   static String halfFumbleShareMessage({
     required String invitedEmail,
     required String storeUrl,
-    required String appLink,
   }) =>
       'Hey! I\'ve added you on Fumble. Join me so we can connect and keep our '
       'memories together.\n\n'
       '1) Download Fumble (if you don\'t have it):\n$storeUrl\n\n'
       '2) Sign up with this email (required): $invitedEmail\n\n'
       '3) Verify your email, then log in — open Connections → Half Fumble to review invitations.\n\n'
-      'Already have Fumble? Open this link:\n$appLink';
+      'Already have Fumble? Open the app and connect.';
 
   static const String halfFumblePendingInviteTitle = 'Fumble invitation';
   static const String halfFumblePendingInviteBody =

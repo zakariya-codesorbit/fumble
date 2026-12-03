@@ -20,12 +20,10 @@ abstract final class HalfFumbleInviteShare {
   static String message({
     required String invitedEmail,
     required String storeUrl,
-    required String appLink,
   }) {
     return AppConstant.halfFumbleShareMessage(
       invitedEmail: invitedEmail,
       storeUrl: storeUrl,
-      appLink: appLink,
     );
   }
 
@@ -82,14 +80,12 @@ abstract final class HalfFumbleInviteShare {
     required BuildContext context,
     required String invitedEmail,
     required String storeUrl,
-    required String appLink,
     String? phone,
     String? whatsApp,
   }) async {
     final body = message(
       invitedEmail: invitedEmail,
       storeUrl: storeUrl,
-      appLink: appLink,
     );
     final smsPhone = phone?.trim() ?? '';
     final waPhone = (whatsApp?.trim().isNotEmpty == true)
