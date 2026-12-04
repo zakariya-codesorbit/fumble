@@ -86,6 +86,15 @@ class FumbleNotifier extends Notifier<FumbleState> {
         return false;
       }
 
+      // Block check uses QR peer uid only — no public profile fetch.
+      final blocked = await ref
+          .read(moderationRepositoryProvider)
+          .isBlockedEitherWay(uidA: uid, uidB: payload.userId);
+      if (blocked) {
+        showAppToast(AppConstant.blockedConnect, isError: true);
+        return false;
+      }
+
       final already = await ref
           .read(connectionRepositoryProvider)
           .hasLocalConnection(ownerUid: uid, peerUid: payload.userId);
@@ -120,6 +129,19 @@ class FumbleNotifier extends Notifier<FumbleState> {
     if (preview == null || !preview.isResolved) return;
     if (!ConnectionManager().isConnected) return;
     if (state.isLoadingPreview) return;
+
+    final uid = ref.read(authServiceProvider).currentUser?.uid;
+    if (uid != null) {
+      final blocked = await ref
+          .read(moderationRepositoryProvider)
+          .isBlockedEitherWay(uidA: uid, uidB: preview.peerUid);
+      if (blocked) {
+        showAppToast(AppConstant.blockedConnect, isError: true);
+        cancel();
+        return;
+      }
+    }
+
     if (preview.enriched) {
       if (!state.connectionSaved) await autoConnect();
       return;
@@ -185,6 +207,15 @@ class FumbleNotifier extends Notifier<FumbleState> {
     if (uid == null) return;
     if (preview.peerUid == uid) {
       showAppToast(AppConstant.cannotFumbleSelf, isError: true);
+      cancel();
+      return;
+    }
+
+    final blocked = await ref
+        .read(moderationRepositoryProvider)
+        .isBlockedEitherWay(uidA: uid, uidB: preview.peerUid);
+    if (blocked) {
+      showAppToast(AppConstant.blockedConnect, isError: true);
       cancel();
       return;
     }

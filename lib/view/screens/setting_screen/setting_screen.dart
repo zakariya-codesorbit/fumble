@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
+import 'package:fumble/core/config/app_urls.dart';
 import 'package:fumble/core/navigation/app_routes.dart';
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
@@ -14,6 +17,7 @@ import 'package:fumble/view/screens/setting_screen/components/setting_toggle_gro
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
+import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 
 class SettingScreen extends ConsumerWidget {
@@ -65,6 +69,35 @@ class SettingScreen extends ConsumerWidget {
                     ref: ref,
                     value: value,
                   ),
+                ),
+              ],
+            ),
+            24.height,
+            SettingActionGroup(
+              title: AppConstant.safetyGroup,
+              items: [
+                SettingActionItem(
+                  label: AppConstant.blockedUsers,
+                  icon: AppIcons.block,
+                  onTap: () => push(AppRoutes.blockedUsers),
+                ),
+                SettingActionItem(
+                  label: AppConstant.contactSupport,
+                  icon: AppIcons.support,
+                  onTap: () async {
+                    final uri = Uri(
+                      scheme: 'mailto',
+                      path: AppUrls.supportEmail,
+                      queryParameters: {
+                        'subject': 'Fumble support',
+                      },
+                    );
+                    if (await canLaunchUrl(uri)) {
+                      await launchUrl(uri);
+                    } else {
+                      showAppToast(AppConstant.somethingWrong, isError: true);
+                    }
+                  },
                 ),
               ],
             ),

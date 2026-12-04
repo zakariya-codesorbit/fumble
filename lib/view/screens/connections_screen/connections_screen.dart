@@ -157,6 +157,18 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
   Future<void> _resend(HalfFumble half) async {
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (profile == null) return;
+
+    final blockedEmail = await ref
+        .read(moderationRepositoryProvider)
+        .hasBlockedEmail(
+          ownerUid: profile.uid,
+          normalizedEmail: half.normalizedEmail,
+        );
+    if (blockedEmail) {
+      showAppToast(AppConstant.blockedResendInvitation, isError: true);
+      return;
+    }
+
     try {
       final shared = await ref
           .read(halfFumbleRepositoryProvider)
@@ -192,7 +204,18 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
     }
   }
 
-  void _openIncoming(HalfFumbleInvitation invite) {
+  Future<void> _openIncoming(HalfFumbleInvitation invite) async {
+    final uid = ref.read(authServiceProvider).currentUser?.uid;
+    if (uid != null) {
+      final blocked = await ref
+          .read(moderationRepositoryProvider)
+          .isBlockedEitherWay(uidA: uid, uidB: invite.inviterUserId);
+      if (blocked) {
+        showAppToast(AppConstant.blockedOpenInvitation, isError: true);
+        ref.invalidate(incomingInvitationsProvider);
+        return;
+      }
+    }
     push(
       AppRoutes.invitationAccept,
       arguments: InvitationAcceptArgs(invitationId: invite.id),
@@ -206,6 +229,15 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
       return;
     }
     if (_busyInviteId != null) return;
+
+    final blocked = await ref
+        .read(moderationRepositoryProvider)
+        .isBlockedEitherWay(uidA: profile.uid, uidB: invite.inviterUserId);
+    if (blocked) {
+      showAppToast(AppConstant.blockedAcceptInvitation, isError: true);
+      ref.invalidate(incomingInvitationsProvider);
+      return;
+    }
 
     setState(() => _busyInviteId = invite.id);
     showLoadingDialog(message: AppConstant.loading);

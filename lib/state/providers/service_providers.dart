@@ -9,9 +9,11 @@ import '../../data/db/pending_fumble_local_store.dart';
 import '../../data/models/connection.dart';
 import '../../data/models/half_fumble.dart';
 import '../../data/models/user_profile.dart';
+import '../../data/models/user_block.dart';
 import '../../data/repositories/connection_repository.dart';
 import '../../data/repositories/fumble_code_repository.dart';
 import '../../data/repositories/half_fumble_repository.dart';
+import '../../data/repositories/moderation_repository.dart';
 import '../../data/repositories/user_repository.dart';
 import '../../services/auth/auth_service.dart';
 import '../../services/fumble/fumble_service.dart';
@@ -75,6 +77,7 @@ final fumbleServiceProvider = Provider<FumbleService>((ref) {
     userRepository: ref.read(userRepositoryProvider),
     fumbleCodeRepository: ref.read(fumbleCodeRepositoryProvider),
     connectionRepository: ref.read(connectionRepositoryProvider),
+    moderationRepository: ref.read(moderationRepositoryProvider),
     pendingRepo: ref.read(pendingFumbleLocalStoreProvider),
     queue: queue,
   );
@@ -172,6 +175,19 @@ final halfFumbleRepositoryProvider = Provider<HalfFumbleRepository>((ref) {
   return HalfFumbleRepository();
 });
 
+final moderationRepositoryProvider = Provider<ModerationRepository>((ref) {
+  return ModerationRepository(
+    connections: ref.read(connectionRepositoryProvider),
+    halfFumbles: ref.read(halfFumbleRepositoryProvider),
+  );
+});
+
+final blockedUsersProvider = StreamProvider<List<UserBlock>>((ref) {
+  final auth = ref.watch(authStateProvider).valueOrNull;
+  if (auth == null) return Stream<List<UserBlock>>.value(const []);
+  return ref.watch(moderationRepositoryProvider).watchBlocks(auth.uid);
+});
+
 final inviteLinkServiceProvider = Provider<InviteLinkService>((ref) {
   return InviteLinkService();
 });
@@ -192,7 +208,18 @@ final incomingInvitationsProvider =
   if (!auth.isEmailVerified) return const [];
   final email = (auth.currentUser?.email ?? '').trim();
   if (email.isEmpty) return const [];
-  return ref
+  final invites = await ref
       .read(halfFumbleRepositoryProvider)
       .pendingInvitationsForEmail(HalfFumble.normalizeEmail(email));
+  final uid = user.uid;
+  final moderation = ref.read(moderationRepositoryProvider);
+  final filtered = <HalfFumbleInvitation>[];
+  for (final invite in invites) {
+    final blocked = await moderation.isBlockedEitherWay(
+      uidA: uid,
+      uidB: invite.inviterUserId,
+    );
+    if (!blocked) filtered.add(invite);
+  }
+  return filtered;
 });

@@ -7,10 +7,11 @@ import 'package:fumble/data/models/connection.dart';
 import 'package:fumble/services/network/connection_manager.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/constant.dart';
+import 'package:fumble/view/screens/connections_screen/components/moderation_actions.dart';
 import 'package:fumble/view/screens/setting_screen/components/setting_actions.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
 
-/// List-level connection actions (open detail, remove).
+/// List-level connection actions (open detail, remove, block, report).
 abstract final class ConnectionActions {
   ConnectionActions._();
 
@@ -33,9 +34,34 @@ abstract final class ConnectionActions {
     );
   }
 
+  static Future<void> confirmBlock({
+    required BuildContext context,
+    required WidgetRef ref,
+    required Connection connection,
+  }) {
+    return ModerationActions.confirmBlock(
+      context: context,
+      ref: ref,
+      connection: connection,
+    );
+  }
+
+  static Future<void> report({
+    required BuildContext context,
+    required WidgetRef ref,
+    required Connection connection,
+  }) {
+    return ModerationActions.showReportSheet(
+      context: context,
+      ref: ref,
+      connection: connection,
+    );
+  }
+
   static Future<void> remove({
     required WidgetRef ref,
     required Connection connection,
+    bool popOnSuccess = false,
   }) async {
     final uid = ref.read(authServiceProvider).currentUser?.uid;
     if (uid == null) return;
@@ -50,6 +76,7 @@ abstract final class ConnectionActions {
             ? AppConstant.connectionRemovedOffline
             : AppConstant.connectionRemoved,
       );
+      if (popOnSuccess) pop();
     } catch (e) {
       showAppToast(AppConstant.removeConnectionFailed, isError: true);
     }

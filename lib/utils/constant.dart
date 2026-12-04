@@ -329,6 +329,54 @@ abstract final class AppConstant {
   static const String connectionRemovedOffline =
       'Connection removed. It will sync when you\'re back online.';
 
+  // Block / Report (App Store Guideline 1.2)
+  static const String blockUser = 'Block user';
+  static String blockUserConfirm(String name) =>
+      'Block $name? You will be removed from each other\'s connections and won\'t be able to connect or invite each other.';
+  static const String blockUserCta = 'Block';
+  static const String userBlocked = 'User blocked';
+  static const String blockUserFailed = 'Couldn\'t block user. Try again.';
+  static const String unblockUser = 'Unblock';
+  static const String userUnblocked = 'User unblocked';
+  static const String unblockUserFailed = 'Couldn\'t unblock user. Try again.';
+  static const String blockedUsers = 'Blocked users';
+  static const String blockedUsersEmpty = 'No blocked users';
+  static const String blockedUsersEmptyBody =
+      'People you block appear here. You can unblock them anytime.';
+  static const String cannotBlockSelf = 'You can\'t block yourself.';
+  /// Neutral copy when a block prevents an action (never reveals block status).
+  static const String blockedSendInvitation =
+      'This invitation cannot be sent right now.';
+  static const String blockedResendInvitation =
+      'Unable to resend this invitation.';
+  static const String blockedOpenInvitation =
+      'This invitation is no longer available.';
+  static const String blockedAcceptInvitation =
+      'Unable to connect with this user.';
+  static const String blockedConnect =
+      'Unable to connect. Please try again later.';
+
+  static const String reportUser = 'Report user';
+  static const String reportUserTitle = 'Report user';
+  static const String reportUserSubtitle =
+      'Tell us what\'s wrong. Reports are reviewed by the Fumble team.';
+  static const String reportDescriptionHint =
+      'Optional details (max 500 characters)';
+  static const String reportSubmit = 'Submit report';
+  static const String reportSubmitted =
+      'Thanks — your report was submitted.';
+  static const String reportFailed = 'Couldn\'t submit report. Try again.';
+  static const String reportAlreadySubmitted =
+      'You already submitted a similar report. Thanks for flagging this.';
+  static const String reportDescriptionTooLong =
+      'Please keep details under 500 characters.';
+  static const String cannotReportSelf = 'You can\'t report yourself.';
+  static const String reportReasonRequired = 'Please select a reason.';
+
+  static const String contactSupport = 'Contact support';
+  static const String safetyGroup = 'SAFETY';
+  static const String moreOptions = 'More';
+
   static const String delete = 'Delete';
   static const String closeTooltip = 'Close';
   static const String reloadTooltip = 'Reload';

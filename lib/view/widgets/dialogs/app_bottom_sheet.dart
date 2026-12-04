@@ -39,44 +39,50 @@ class AppBottomSheet extends StatelessWidget {
           left: 16.w,
           right: 16.w,
           top: 14.h,
-          bottom: mq.padding.bottom + mq.viewInsets.bottom + 14.h,
+          bottom: mq.padding.bottom + 14.h,
         );
 
-    // Use Material (not DecoratedBox/Container) so ListTile ink/splash
-    // paints on this surface instead of being covered by a colored box.
-    return Material(
-      color: backgroundColor ?? AppColors.surfaceElevated,
-      borderRadius: BorderRadius.vertical(top: Radius.circular(borderRadius)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: resolvedPadding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            5.height,
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    // Lift above the keyboard, then cap height so tall bodies scroll.
+    return Padding(
+      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: mq.size.height * 0.9),
+        child: Material(
+          color: backgroundColor ?? AppColors.surfaceElevated,
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(borderRadius)),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: resolvedPadding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: title.toText(
-                    color: AppColors.primaryText,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    maxLine: 2,
-                  ),
+                5.height,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: title.toText(
+                        color: AppColors.primaryText,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        maxLine: 2,
+                      ),
+                    ),
+                    if (titleAccessoryActions != null) ...titleAccessoryActions!,
+                    Icon(
+                      Icons.close_rounded,
+                      size: 22.h,
+                      color: AppColors.secondaryText,
+                    ).onPress(() => Navigator.maybePop(context)),
+                  ],
                 ),
-                if (titleAccessoryActions != null) ...titleAccessoryActions!,
-                Icon(
-                  Icons.close_rounded,
-                  size: 22.h,
-                  color: AppColors.secondaryText,
-                ).onPress(() => Navigator.maybePop(context)),
+                SizedBox(height: titleBottomGap.h),
+                Flexible(child: child),
               ],
             ),
-            SizedBox(height: titleBottomGap.h),
-            child,
-          ],
+          ),
         ),
       ),
     );

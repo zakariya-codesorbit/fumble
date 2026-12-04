@@ -109,6 +109,22 @@ class _InvitationAcceptScreenState
         return;
       }
 
+      final uid = auth.currentUser?.uid;
+      if (uid != null) {
+        final blocked = await ref
+            .read(moderationRepositoryProvider)
+            .isBlockedEitherWay(uidA: uid, uidB: invite.inviterUserId);
+        if (blocked) {
+          showAppToast(AppConstant.blockedOpenInvitation, isError: true);
+          if (!mounted) return;
+          setState(() {
+            _loading = false;
+            _error = AppConstant.blockedOpenInvitation;
+          });
+          return;
+        }
+      }
+
       final publicInviter = await ref
           .read(fumbleCodeRepositoryProvider)
           .loadPublicProfile(invite.inviterUserId);
@@ -138,6 +154,18 @@ class _InvitationAcceptScreenState
       return;
     }
     if (_busy) return;
+
+    final inviterUid = _invitation?.inviterUserId;
+    if (inviterUid != null && inviterUid.isNotEmpty) {
+      final blocked = await ref
+          .read(moderationRepositoryProvider)
+          .isBlockedEitherWay(uidA: profile.uid, uidB: inviterUid);
+      if (blocked) {
+        showAppToast(AppConstant.blockedAcceptInvitation, isError: true);
+        return;
+      }
+    }
+
     setState(() => _busy = true);
     showLoadingDialog(message: AppConstant.loading);
     try {

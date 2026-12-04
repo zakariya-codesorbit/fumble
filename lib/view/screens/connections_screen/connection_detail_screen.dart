@@ -12,8 +12,12 @@ import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/utils/app_assets.dart';
+import 'package:fumble/view/screens/connections_screen/components/connection_actions.dart';
 import 'package:fumble/view/screens/connections_screen/components/connection_detail_actions.dart';
+import 'package:fumble/view/screens/connections_screen/components/moderation_actions.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_actions.dart';
+import 'package:fumble/view/screens/setting_screen/components/setting_actions.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_memory_note.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_moment_card.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_record_memory.dart';
@@ -158,6 +162,84 @@ class _ConnectionDetailScreenState
           brandTitle: true,
           showBack: true,
           onBack: _saving ? null : pop,
+          actions: [
+            connectionsAsync.maybeWhen(
+              data: (connections) {
+                Connection? match;
+                for (final c in connections) {
+                  if (c.peerUid == widget.peerUid) {
+                    match = c;
+                    break;
+                  }
+                }
+                if (match == null) return const SizedBox.shrink();
+                final connection = match;
+                return PopupMenuButton<String>(
+                  icon: const Icon(AppIcons.more, color: AppColors.softGray),
+                  color: AppColors.surfaceElevated,
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'report':
+                        ModerationActions.showReportSheet(
+                          context: context,
+                          ref: ref,
+                          connection: connection,
+                        );
+                      case 'block':
+                        ModerationActions.confirmBlock(
+                          context: context,
+                          ref: ref,
+                          connection: connection,
+                          popDetailOnSuccess: true,
+                        );
+                      case 'remove':
+                        SettingActions.showConfirmSheet(
+                          context: context,
+                          title: AppConstant.removeConnection,
+                          description: AppConstant.removeConnectionConfirm(
+                            connection.firstName,
+                          ),
+                          primaryCta: AppConstant.delete,
+                          destructive: true,
+                          onPrimaryTap: () => ConnectionActions.remove(
+                            ref: ref,
+                            connection: connection,
+                            popOnSuccess: true,
+                          ),
+                        );
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'report',
+                      child: AppConstant.reportUser.toText(
+                        color: AppColors.white,
+                        fontSize: 14,
+                        fontWeight: AppStyle.w500,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'block',
+                      child: AppConstant.blockUser.toText(
+                        color: AppColors.white,
+                        fontSize: 14,
+                        fontWeight: AppStyle.w500,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'remove',
+                      child: AppConstant.removeConnection.toText(
+                        color: AppColors.error,
+                        fontSize: 14,
+                        fontWeight: AppStyle.w500,
+                      ),
+                    ),
+                  ],
+                );
+              },
+              orElse: () => const SizedBox.shrink(),
+            ),
+          ],
         ),
         body: connectionsAsync.when(
           loading: () => const AppLoader(),

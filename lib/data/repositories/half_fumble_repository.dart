@@ -142,6 +142,17 @@ class HalfFumbleRepository {
       throw HalfFumbleException(AppConstant.authPleaseLogIn);
     }
 
+    // Blocked-email gate (also enforced by blockedEmails rules).
+    final blockedEmail = await _db
+        .collection('users')
+        .doc(ownerUid)
+        .collection('blockedEmails')
+        .doc(normalized)
+        .get();
+    if (blockedEmail.exists) {
+      throw HalfFumbleException(AppConstant.blockedSendInvitation);
+    }
+
     final existing = await findActiveByEmail(
       ownerUid: ownerUid,
       normalizedEmail: normalized,
@@ -244,6 +255,16 @@ class HalfFumbleRepository {
     }
     if (halfFumble.isExpired) {
       throw HalfFumbleException(AppConstant.halfFumbleInviteExpired);
+    }
+
+    final blockedEmail = await _db
+        .collection('users')
+        .doc(inviter.uid)
+        .collection('blockedEmails')
+        .doc(halfFumble.normalizedEmail)
+        .get();
+    if (blockedEmail.exists) {
+      throw HalfFumbleException(AppConstant.blockedResendInvitation);
     }
 
     final invitationId = halfFumble.invitationId ?? _uuid.v4();
@@ -351,6 +372,22 @@ class HalfFumbleRepository {
     }
     if (acceptor.uid == invitation.inviterUserId) {
       throw HalfFumbleException(AppConstant.halfFumbleCannotInviteSelf);
+    }
+
+    final blockA = await _db
+        .collection('users')
+        .doc(acceptor.uid)
+        .collection('blocks')
+        .doc(invitation.inviterUserId)
+        .get();
+    final blockB = await _db
+        .collection('users')
+        .doc(invitation.inviterUserId)
+        .collection('blocks')
+        .doc(acceptor.uid)
+        .get();
+    if (blockA.exists || blockB.exists) {
+      throw HalfFumbleException(AppConstant.blockedAcceptInvitation);
     }
 
     final existing = await _db
@@ -541,6 +578,69 @@ class HalfFumbleRepository {
       },
     );
     await batch.commit();
+  }
+
+  /// Best-effort cleanup when [uidA] blocks [uidB].
+  /// Only touches docs [uidA] is allowed to write under security rules.
+  Future<void> revokeOpenBetweenUsers({
+    required String uidA,
+    required String uidB,
+    String? emailA,
+    String? emailB,
+  }) async {
+    final batch = _db.batch();
+    var writes = 0;
+
+    // Outbound: revoke my Half Fumbles invited to peer's email.
+    final peerEmail = emailB?.trim().toLowerCase();
+    if (peerEmail != null && peerEmail.isNotEmpty) {
+      final snap = await _halfFumbles(uidA)
+          .where('normalizedEmail', isEqualTo: peerEmail)
+          .limit(10)
+          .get();
+      for (final doc in snap.docs) {
+        final half = HalfFumble.fromMap(doc.id, doc.data());
+        if (!half.status.isActive) continue;
+        batch.update(doc.reference, {
+          'status': HalfFumbleStatus.revoked.firestoreValue,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        writes++;
+        final invitationId = half.invitationId;
+        if (invitationId != null && invitationId.isNotEmpty) {
+          batch.set(
+            _invitations.doc(invitationId),
+            {'status': HalfFumbleStatus.revoked.firestoreValue},
+            SetOptions(merge: true),
+          );
+          writes++;
+        }
+      }
+    }
+
+    // Inbound: decline open invites from peer to my email.
+    final myEmail = emailA?.trim().toLowerCase();
+    if (myEmail != null && myEmail.isNotEmpty) {
+      final snap = await _invitations
+          .where('inviterUserId', isEqualTo: uidB)
+          .where('normalizedEmail', isEqualTo: myEmail)
+          .where('status', whereIn: [
+            HalfFumbleStatus.invitationSent.firestoreValue,
+            HalfFumbleStatus.pendingAcceptance.firestoreValue,
+          ])
+          .limit(10)
+          .get();
+      for (final doc in snap.docs) {
+        batch.set(
+          doc.reference,
+          {'status': HalfFumbleStatus.declined.firestoreValue},
+          SetOptions(merge: true),
+        );
+        writes++;
+      }
+    }
+
+    if (writes > 0) await batch.commit();
   }
 
   Future<String> _uploadPhoto({

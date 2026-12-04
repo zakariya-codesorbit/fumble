@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = void 0;
+exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = void 0;
 const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const v2_1 = require("firebase-functions/v2");
@@ -50,6 +50,23 @@ function requireAuth(request) {
 function newfumbleCode() {
     return (0, crypto_1.randomBytes)(6).toString("hex").toUpperCase();
 }
+async function isBlockedEitherWay(uidA, uidB) {
+    if (!uidA || !uidB || uidA === uidB)
+        return false;
+    const [a, b] = await Promise.all([
+        db.collection("users").doc(uidA).collection("blocks").doc(uidB).get(),
+        db.collection("users").doc(uidB).collection("blocks").doc(uidA).get(),
+    ]);
+    return a.exists || b.exists;
+}
+const REPORT_REASONS = new Set([
+    "inappropriate_profile",
+    "harassment",
+    "fake_identity",
+    "spam",
+    "inappropriate_content",
+    "other",
+]);
 /**
  * Validate a fumble code and open a short-lived exchange session.
  * Returns only minimal preview fields.
@@ -75,6 +92,9 @@ exports.resolveFumble = (0, https_1.onCall)({ enforceAppCheck: false }, async (r
     const owner = ownerDoc.data();
     if (ownerUid === scannerUid) {
         throw new https_1.HttpsError("failed-precondition", "You can't fumble yourself.");
+    }
+    if (await isBlockedEitherWay(scannerUid, ownerUid)) {
+        throw new https_1.HttpsError("permission-denied", "You can't interact with this user.");
     }
     // Idempotent duplicate check (either direction).
     const existing = await db
@@ -137,10 +157,17 @@ exports.completeFumble = (0, https_1.onCall)({ enforceAppCheck: false }, async (
         const ownerUid = String(session.ownerUid);
         const scannerUserRef = db.collection("users").doc(scannerUid);
         const ownerUserRef = db.collection("users").doc(ownerUid);
-        const [scannerSnap, ownerSnap] = await Promise.all([
+        const scannerBlockRef = scannerUserRef.collection("blocks").doc(ownerUid);
+        const ownerBlockRef = ownerUserRef.collection("blocks").doc(scannerUid);
+        const [scannerSnap, ownerSnap, scannerBlock, ownerBlock] = await Promise.all([
             tx.get(scannerUserRef),
             tx.get(ownerUserRef),
+            tx.get(scannerBlockRef),
+            tx.get(ownerBlockRef),
         ]);
+        if (scannerBlock.exists || ownerBlock.exists) {
+            throw new https_1.HttpsError("permission-denied", "You can't interact with this user.");
+        }
         if (!scannerSnap.exists || !ownerSnap.exists) {
             throw new https_1.HttpsError("not-found", "User profile missing.");
         }
@@ -254,9 +281,72 @@ exports.acceptHalfFumble = (0, https_1.onCall)({ enforceAppCheck: false }, async
     if (inviterUid === uid) {
         throw new https_1.HttpsError("failed-precondition", "You can't accept your own invite.");
     }
+    if (await isBlockedEitherWay(uid, inviterUid)) {
+        throw new https_1.HttpsError("permission-denied", "You can't interact with this user.");
+    }
     // Defer full dual-write to the Flutter client rules path for now;
     // this callable validates token + email and marks pendingAcceptance.
     await inviteRef.set({ status: "pendingAcceptance" }, { merge: true });
     return { ok: true, validated: true };
+});
+/**
+ * Trusted report intake for App Store Guideline 1.2.
+ * Writes user_reports + optional moderation_actions breadcrumb.
+ */
+exports.reportUser = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+    const reporterUid = requireAuth(request);
+    const reportedUid = String(request.data?.reportedUid ?? "").trim();
+    const reason = String(request.data?.reason ?? "").trim();
+    const description = String(request.data?.description ?? "").trim();
+    const contentRef = request.data?.contentRef;
+    if (!reportedUid || reportedUid === reporterUid) {
+        throw new https_1.HttpsError("invalid-argument", "Invalid reported user.");
+    }
+    if (!REPORT_REASONS.has(reason)) {
+        throw new https_1.HttpsError("invalid-argument", "Invalid report reason.");
+    }
+    if (description.length > 500) {
+        throw new https_1.HttpsError("invalid-argument", "Description too long.");
+    }
+    const since = admin.firestore.Timestamp.fromMillis(Date.now() - 24 * 60 * 60 * 1000);
+    const dup = await db
+        .collection("user_reports")
+        .where("reporterUid", "==", reporterUid)
+        .where("reportedUid", "==", reportedUid)
+        .where("reason", "==", reason)
+        .where("status", "==", "pending")
+        .where("createdAt", ">", since)
+        .limit(1)
+        .get();
+    if (!dup.empty) {
+        throw new https_1.HttpsError("already-exists", "You already submitted a similar report.");
+    }
+    const reportRef = db.collection("user_reports").doc();
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const reportData = {
+        reporterUid,
+        reportedUid,
+        reason,
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+    };
+    if (description)
+        reportData.description = description;
+    if (contentRef && typeof contentRef === "object") {
+        reportData.contentRef = contentRef;
+    }
+    const batch = db.batch();
+    batch.set(reportRef, reportData);
+    batch.set(db.collection("moderation_actions").doc(), {
+        type: "report_received",
+        reportId: reportRef.id,
+        actorUid: reporterUid,
+        targetUid: reportedUid,
+        reason,
+        createdAt: now,
+    });
+    await batch.commit();
+    return { ok: true, reportId: reportRef.id };
 });
 //# sourceMappingURL=index.js.map
