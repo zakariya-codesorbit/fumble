@@ -27,7 +27,7 @@
 -keep class com.google.android.gms.** { *; }
 -dontwarn com.google.android.gms.**
 
--keep class com.fumble.app.MainActivity { *; }
+-keep class com.olivermann.fumble.MainActivity { *; }
 
 -dontwarn com.google.android.play.core.**
 -keep class com.google.android.play.core.** { *; }
