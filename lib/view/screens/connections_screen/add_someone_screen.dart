@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
+import 'package:fumble/data/models/half_fumble.dart';
 import 'package:fumble/data/repositories/half_fumble_repository.dart';
 import 'package:fumble/services/half_fumble/half_fumble_invite_share.dart';
 import 'package:fumble/services/location/fumble_location_service.dart';
@@ -139,6 +140,16 @@ class _AddSomeoneScreenState extends ConsumerState<AddSomeoneScreen> {
 
     final phone = _fullPhone(_phoneKey, _phoneDial);
     final whatsApp = _fullPhone(_whatsAppKey, _waDial);
+    final normalizedEmail = HalfFumble.normalizeEmail(_email.text);
+
+    // Block check before location / invite writes.
+    final blockedEmail = await ref
+        .read(moderationRepositoryProvider)
+        .hasBlockedEmail(ownerUid: profile.uid, normalizedEmail: normalizedEmail);
+    if (blockedEmail) {
+      showAppToast(AppConstant.blockedSendInvitation, isError: true);
+      return;
+    }
 
     setState(() => _saving = true);
     showLoadingDialog(message: AppConstant.loading);
@@ -166,7 +177,6 @@ class _AddSomeoneScreenState extends ConsumerState<AddSomeoneScreen> {
         context: context,
         invitedEmail: result.invitedEmail,
         storeUrl: result.storeUrl,
-        appLink: result.appLink,
         phone: phone,
         whatsApp: whatsApp,
       );

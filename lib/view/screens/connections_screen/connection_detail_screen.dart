@@ -14,6 +14,7 @@ import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/view/screens/connections_screen/components/connection_actions.dart';
 import 'package:fumble/view/screens/connections_screen/components/connection_ai_group_card.dart';
 import 'package:fumble/view/screens/connections_screen/components/connection_ai_hero_image.dart';
 import 'package:fumble/view/screens/connections_screen/components/connection_detail_actions.dart';
@@ -304,6 +305,31 @@ class _ConnectionDetailScreenState
           showBack: true,
           onBack: _saving ? null : pop,
           actions: [
+            connectionsAsync.maybeWhen(
+              data: (connections) {
+                Connection? match;
+                for (final c in connections) {
+                  if (c.peerUid == widget.peerUid) {
+                    match = c;
+                    break;
+                  }
+                }
+                if (match == null) return const SizedBox.shrink();
+                final connection = match;
+                return IconButton(
+                  icon: const Icon(AppIcons.more, color: AppColors.textSecondary),
+                  onPressed: _saving
+                      ? null
+                      : () => ConnectionActions.showActionsSheet(
+                            context: context,
+                            ref: ref,
+                            connection: connection,
+                            popDetailOnSuccess: true,
+                          ),
+                );
+              },
+              orElse: () => const SizedBox.shrink(),
+            ),
             AiCoinsBadge(
               count: aiCoins,
               onTap: ProfileActions.showAiImageComingSoon,

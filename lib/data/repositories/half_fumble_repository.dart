@@ -24,11 +24,9 @@ class HalfFumbleException implements Exception {
 
 /// Firestore-backed Half Fumble invitations.
 class HalfFumbleRepository {
-  HalfFumbleRepository({
-    FirebaseFirestore? db,
-    FirebaseStorage? storage,
-  })  : _db = db ?? FirebaseFirestore.instance,
-        _storage = storage ?? FirebaseStorage.instance;
+  HalfFumbleRepository({FirebaseFirestore? db, FirebaseStorage? storage})
+    : _db = db ?? FirebaseFirestore.instance,
+      _storage = storage ?? FirebaseStorage.instance;
 
   final FirebaseFirestore _db;
   final FirebaseStorage _storage;
@@ -47,11 +45,11 @@ class HalfFumbleRepository {
         .orderBy('updatedAt', descending: true)
         .snapshots()
         .map((snap) {
-      return snap.docs
-          .map((doc) => HalfFumble.fromMap(doc.id, doc.data()))
-          .where((h) => h.status.isActive)
-          .toList();
-    });
+          return snap.docs
+              .map((doc) => HalfFumble.fromMap(doc.id, doc.data()))
+              .where((h) => h.status.isActive)
+              .toList();
+        });
   }
 
   Future<HalfFumble?> findActiveByEmail({
@@ -81,10 +79,13 @@ class HalfFumbleRepository {
   ) async {
     final query = _invitations
         .where('normalizedEmail', isEqualTo: normalizedEmail)
-        .where('status', whereIn: [
-          HalfFumbleStatus.invitationSent.firestoreValue,
-          HalfFumbleStatus.pendingAcceptance.firestoreValue,
-        ])
+        .where(
+          'status',
+          whereIn: [
+            HalfFumbleStatus.invitationSent.firestoreValue,
+            HalfFumbleStatus.pendingAcceptance.firestoreValue,
+          ],
+        )
         .limit(20);
     // Prefer server so invites appear after relaunch / accept without stale cache.
     QuerySnapshot<Map<String, dynamic>> snap;
@@ -109,13 +110,15 @@ class HalfFumbleRepository {
   /// Returns store URL (not installed) + app deep link (installed) + raw token
   /// for the installed-app link only (never stored in cleartext).
   Future<
-      ({
-        HalfFumble halfFumble,
-        String storeUrl,
-        String appLink,
-        String invitedEmail,
-        String rawToken,
-      })> createAndInvite({
+    ({
+      HalfFumble halfFumble,
+      String storeUrl,
+      String appLink,
+      String invitedEmail,
+      String rawToken,
+    })
+  >
+  createAndInvite({
     required UserProfile inviter,
     required String name,
     required String email,
@@ -140,6 +143,17 @@ class HalfFumbleRepository {
     final ownerUid = FirebaseAuth.instance.currentUser?.uid ?? inviter.uid;
     if (ownerUid.isEmpty) {
       throw HalfFumbleException(AppConstant.authPleaseLogIn);
+    }
+
+    // Blocked-email gate (also enforced by blockedEmails rules).
+    final blockedEmail = await _db
+        .collection('users')
+        .doc(ownerUid)
+        .collection('blockedEmails')
+        .doc(normalized)
+        .get();
+    if (blockedEmail.exists) {
+      throw HalfFumbleException(AppConstant.blockedSendInvitation);
     }
 
     final existing = await findActiveByEmail(
@@ -190,8 +204,9 @@ class HalfFumbleRepository {
           ? null
           : meetingLocation?.trim(),
       meetingDate: meetingDate,
-      personalNote:
-          personalNote?.trim().isEmpty == true ? null : personalNote?.trim(),
+      personalNote: personalNote?.trim().isEmpty == true
+          ? null
+          : personalNote?.trim(),
       invitationId: invitationId,
       status: HalfFumbleStatus.invitationSent,
       createdAt: DateTime.now(),
@@ -235,7 +250,7 @@ class HalfFumbleRepository {
   }
 
   Future<({String storeUrl, String appLink, String invitedEmail})>
-      resendInvitation({
+  resendInvitation({
     required UserProfile inviter,
     required HalfFumble halfFumble,
   }) async {
@@ -244,6 +259,16 @@ class HalfFumbleRepository {
     }
     if (halfFumble.isExpired) {
       throw HalfFumbleException(AppConstant.halfFumbleInviteExpired);
+    }
+
+    final blockedEmail = await _db
+        .collection('users')
+        .doc(inviter.uid)
+        .collection('blockedEmails')
+        .doc(halfFumble.normalizedEmail)
+        .get();
+    if (blockedEmail.exists) {
+      throw HalfFumbleException(AppConstant.blockedResendInvitation);
     }
 
     final invitationId = halfFumble.invitationId ?? _uuid.v4();
@@ -394,6 +419,22 @@ class HalfFumbleRepository {
       throw HalfFumbleException(AppConstant.halfFumbleCannotInviteSelf);
     }
 
+    final blockA = await _db
+        .collection('users')
+        .doc(acceptor.uid)
+        .collection('blocks')
+        .doc(invitation.inviterUserId)
+        .get();
+    final blockB = await _db
+        .collection('users')
+        .doc(invitation.inviterUserId)
+        .collection('blocks')
+        .doc(acceptor.uid)
+        .get();
+    if (blockA.exists || blockB.exists) {
+      throw HalfFumbleException(AppConstant.blockedAcceptInvitation);
+    }
+
     final existing = await _db
         .collection('users')
         .doc(acceptor.uid)
@@ -402,19 +443,14 @@ class HalfFumbleRepository {
         .get();
     if (existing.exists) {
       // Idempotent — already connected.
-      await _markAccepted(
-        invitation: invitation,
-        acceptor: acceptor,
-      );
+      await _markAccepted(invitation: invitation, acceptor: acceptor);
       return;
     }
 
     // Do not read users/{inviter} — private profile is owner-only.
     // Use invitation snapshot + public fumbleCodes card (readable when signed in).
-    final publicInviter =
-        await FumbleCodeRepository(firestore: _db).loadPublicProfile(
-      invitation.inviterUserId,
-    );
+    final publicInviter = await FumbleCodeRepository(firestore: _db)
+        .loadPublicProfile(invitation.inviterUserId);
     final inviterUid = invitation.inviterUserId;
     final inviterName = (publicInviter?.name.trim().isNotEmpty == true)
         ? publicInviter!.name.trim()
@@ -422,8 +458,7 @@ class HalfFumbleRepository {
     if (inviterName.isEmpty) {
       throw HalfFumbleException(AppConstant.halfFumbleInviterMissing);
     }
-    final inviterPhoto =
-        publicInviter?.photoUrl ?? invitation.inviterPhotoUrl;
+    final inviterPhoto = publicInviter?.photoUrl ?? invitation.inviterPhotoUrl;
     final inviterEmail = publicInviter == null
         ? ''
         : (publicInviter.shareEmail ? publicInviter.email.trim() : '');
@@ -501,14 +536,11 @@ class HalfFumbleRepository {
       },
     );
 
-    batch.update(
-      _halfFumbles(inviterUid).doc(invitation.halfFumbleId),
-      {
-        'status': HalfFumbleStatus.fumbled.firestoreValue,
-        'connectedUserId': acceptor.uid,
-        'updatedAt': FieldValue.serverTimestamp(),
-      },
-    );
+    batch.update(_halfFumbles(inviterUid).doc(invitation.halfFumbleId), {
+      'status': HalfFumbleStatus.fumbled.firestoreValue,
+      'connectedUserId': acceptor.uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
 
     batch.update(_invitations.doc(invitationId), {
       'status': HalfFumbleStatus.fumbled.firestoreValue,
@@ -584,6 +616,68 @@ class HalfFumbleRepository {
     await batch.commit();
   }
 
+  /// Best-effort cleanup when [uidA] blocks [uidB].
+  /// Only touches docs [uidA] is allowed to write under security rules.
+  Future<void> revokeOpenBetweenUsers({
+    required String uidA,
+    required String uidB,
+    String? emailA,
+    String? emailB,
+  }) async {
+    final batch = _db.batch();
+    var writes = 0;
+
+    // Outbound: revoke my Half Fumbles invited to peer's email.
+    final peerEmail = emailB?.trim().toLowerCase();
+    if (peerEmail != null && peerEmail.isNotEmpty) {
+      final snap = await _halfFumbles(uidA)
+          .where('normalizedEmail', isEqualTo: peerEmail)
+          .limit(10)
+          .get();
+      for (final doc in snap.docs) {
+        final half = HalfFumble.fromMap(doc.id, doc.data());
+        if (!half.status.isActive) continue;
+        batch.update(doc.reference, {
+          'status': HalfFumbleStatus.revoked.firestoreValue,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        writes++;
+        final invitationId = half.invitationId;
+        if (invitationId != null && invitationId.isNotEmpty) {
+          batch.set(_invitations.doc(invitationId), {
+            'status': HalfFumbleStatus.revoked.firestoreValue,
+          }, SetOptions(merge: true));
+          writes++;
+        }
+      }
+    }
+
+    // Inbound: decline open invites from peer to my email.
+    final myEmail = emailA?.trim().toLowerCase();
+    if (myEmail != null && myEmail.isNotEmpty) {
+      final snap = await _invitations
+          .where('inviterUserId', isEqualTo: uidB)
+          .where('normalizedEmail', isEqualTo: myEmail)
+          .where(
+            'status',
+            whereIn: [
+              HalfFumbleStatus.invitationSent.firestoreValue,
+              HalfFumbleStatus.pendingAcceptance.firestoreValue,
+            ],
+          )
+          .limit(10)
+          .get();
+      for (final doc in snap.docs) {
+        batch.set(doc.reference, {
+          'status': HalfFumbleStatus.declined.firestoreValue,
+        }, SetOptions(merge: true));
+        writes++;
+      }
+    }
+
+    if (writes > 0) await batch.commit();
+  }
+
   Future<String> _uploadPhoto({
     required String ownerUid,
     required String halfFumbleId,
@@ -596,10 +690,7 @@ class HalfFumbleRepository {
         .child('halfFumbles')
         .child(halfFumbleId)
         .child('photo.jpg');
-    await ref.putFile(
-      file,
-      SettableMetadata(contentType: 'image/jpeg'),
-    );
+    await ref.putFile(file, SettableMetadata(contentType: 'image/jpeg'));
     return ref.getDownloadURL();
   }
 

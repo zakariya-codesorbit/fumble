@@ -25,6 +25,24 @@ function newfumbleCode(): string {
   return randomBytes(6).toString("hex").toUpperCase();
 }
 
+async function isBlockedEitherWay(uidA: string, uidB: string): Promise<boolean> {
+  if (!uidA || !uidB || uidA === uidB) return false;
+  const [a, b] = await Promise.all([
+    db.collection("users").doc(uidA).collection("blocks").doc(uidB).get(),
+    db.collection("users").doc(uidB).collection("blocks").doc(uidA).get(),
+  ]);
+  return a.exists || b.exists;
+}
+
+const REPORT_REASONS = new Set([
+  "inappropriate_profile",
+  "harassment",
+  "fake_identity",
+  "spam",
+  "inappropriate_content",
+  "other",
+]);
+
 /**
  * Validate a fumble code and open a short-lived exchange session.
  * Returns only minimal preview fields.
@@ -57,6 +75,13 @@ export const resolveFumble = onCall(
 
     if (ownerUid === scannerUid) {
       throw new HttpsError("failed-precondition", "You can't fumble yourself.");
+    }
+
+    if (await isBlockedEitherWay(scannerUid, ownerUid)) {
+      throw new HttpsError(
+        "permission-denied",
+        "Unable to connect. Please try again later."
+      );
     }
 
     // Idempotent duplicate check (either direction).
@@ -132,11 +157,23 @@ export const completeFumble = onCall(
       const ownerUid = String(session.ownerUid);
       const scannerUserRef = db.collection("users").doc(scannerUid);
       const ownerUserRef = db.collection("users").doc(ownerUid);
+      const scannerBlockRef = scannerUserRef.collection("blocks").doc(ownerUid);
+      const ownerBlockRef = ownerUserRef.collection("blocks").doc(scannerUid);
 
-      const [scannerSnap, ownerSnap] = await Promise.all([
-        tx.get(scannerUserRef),
-        tx.get(ownerUserRef),
-      ]);
+      const [scannerSnap, ownerSnap, scannerBlock, ownerBlock] =
+        await Promise.all([
+          tx.get(scannerUserRef),
+          tx.get(ownerUserRef),
+          tx.get(scannerBlockRef),
+          tx.get(ownerBlockRef),
+        ]);
+
+      if (scannerBlock.exists || ownerBlock.exists) {
+        throw new HttpsError(
+          "permission-denied",
+          "Unable to connect. Please try again later."
+        );
+      }
 
       if (!scannerSnap.exists || !ownerSnap.exists) {
         throw new HttpsError("not-found", "User profile missing.");
@@ -285,6 +322,13 @@ export const acceptHalfFumble = onCall(
       throw new HttpsError("failed-precondition", "You can't accept your own invite.");
     }
 
+    if (await isBlockedEitherWay(uid, inviterUid)) {
+      throw new HttpsError(
+        "permission-denied",
+        "Unable to connect with this user."
+      );
+    }
+
     // Defer full dual-write to the Flutter client rules path for now;
     // this callable validates token + email and marks pendingAcceptance.
     await inviteRef.set(
@@ -292,5 +336,78 @@ export const acceptHalfFumble = onCall(
       { merge: true }
     );
     return { ok: true, validated: true };
+  }
+);
+
+/**
+ * Trusted report intake for App Store Guideline 1.2.
+ * Writes user_reports + optional moderation_actions breadcrumb.
+ */
+export const reportUser = onCall(
+  { enforceAppCheck: false },
+  async (request) => {
+    const reporterUid = requireAuth(request);
+    const reportedUid = String(request.data?.reportedUid ?? "").trim();
+    const reason = String(request.data?.reason ?? "").trim();
+    const description = String(request.data?.description ?? "").trim();
+    const contentRef = request.data?.contentRef;
+
+    if (!reportedUid || reportedUid === reporterUid) {
+      throw new HttpsError("invalid-argument", "Invalid reported user.");
+    }
+    if (!REPORT_REASONS.has(reason)) {
+      throw new HttpsError("invalid-argument", "Invalid report reason.");
+    }
+    if (description.length > 500) {
+      throw new HttpsError("invalid-argument", "Description too long.");
+    }
+
+    const since = admin.firestore.Timestamp.fromMillis(
+      Date.now() - 24 * 60 * 60 * 1000
+    );
+    const dup = await db
+      .collection("user_reports")
+      .where("reporterUid", "==", reporterUid)
+      .where("reportedUid", "==", reportedUid)
+      .where("reason", "==", reason)
+      .where("status", "==", "pending")
+      .where("createdAt", ">", since)
+      .limit(1)
+      .get();
+    if (!dup.empty) {
+      throw new HttpsError(
+        "already-exists",
+        "You already submitted a similar report."
+      );
+    }
+
+    const reportRef = db.collection("user_reports").doc();
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const reportData: Record<string, unknown> = {
+      reporterUid,
+      reportedUid,
+      reason,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (description) reportData.description = description;
+    if (contentRef && typeof contentRef === "object") {
+      reportData.contentRef = contentRef;
+    }
+
+    const batch = db.batch();
+    batch.set(reportRef, reportData);
+    batch.set(db.collection("moderation_actions").doc(), {
+      type: "report_received",
+      reportId: reportRef.id,
+      actorUid: reporterUid,
+      targetUid: reportedUid,
+      reason,
+      createdAt: now,
+    });
+    await batch.commit();
+
+    return { ok: true, reportId: reportRef.id };
   }
 );

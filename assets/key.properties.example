@@ -1,0 +1,4 @@
+storePassword=OliverMannFumble
+keyPassword=OliverMannFumble
+keyAlias=upload
+storeFile=upload-keystore.jks

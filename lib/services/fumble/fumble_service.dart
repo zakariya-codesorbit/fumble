@@ -8,6 +8,7 @@ import '../../data/models/pending_fumble_op.dart';
 import '../../data/models/public_fumble_profile.dart';
 import '../../data/repositories/connection_repository.dart';
 import '../../data/repositories/fumble_code_repository.dart';
+import '../../data/repositories/moderation_repository.dart';
 import '../../data/repositories/user_repository.dart';
 import '../../utils/constant.dart';
 import '../analytics/analytics_service.dart';
@@ -22,6 +23,7 @@ class FumbleService {
     required UserRepository userRepository,
     required FumbleCodeRepository fumbleCodeRepository,
     required ConnectionRepository connectionRepository,
+    required ModerationRepository moderationRepository,
     FirebaseAuth? auth,
     required PendingFumbleLocalStore pendingRepo,
     OfflineFumbleQueue? queue,
@@ -30,6 +32,7 @@ class FumbleService {
   }) : _users = userRepository,
        _codes = fumbleCodeRepository,
        _connections = connectionRepository,
+       _moderation = moderationRepository,
        _auth = auth ?? FirebaseAuth.instance,
        _pendingRepo = pendingRepo,
        _queue = queue,
@@ -39,6 +42,7 @@ class FumbleService {
   final UserRepository _users;
   final FumbleCodeRepository _codes;
   final ConnectionRepository _connections;
+  final ModerationRepository _moderation;
   final FirebaseAuth _auth;
   final PendingFumbleLocalStore _pendingRepo;
   final OfflineFumbleQueue? _queue;
@@ -57,6 +61,7 @@ class FumbleService {
         );
       }
 
+      // Resolve uid from code first, then gate blocks before using profile fields.
       final profile = await _codes.loadPublicProfileByCode(fumbleCode);
       if (profile == null) {
         throw FumbleException(
@@ -65,23 +70,36 @@ class FumbleService {
         );
       }
 
-      final preview = FumblePreview.fromMap(profile);
-      if (preview.peerUid.isEmpty) {
+      final peerUid = (profile['uid'] as String?)?.trim() ?? '';
+      if (peerUid.isEmpty) {
         throw FumbleException(
           AppConstant.fumbleCodeNotFound,
           code: 'not-found',
         );
       }
-      if (preview.peerUid == scannerUid) {
+      if (peerUid == scannerUid) {
         throw FumbleException(
           AppConstant.cannotFumbleSelf,
           code: 'failed-precondition',
         );
       }
 
+      final blocked = await _moderation.isBlockedEitherWay(
+        uidA: scannerUid,
+        uidB: peerUid,
+      );
+      if (blocked) {
+        throw FumbleException(
+          AppConstant.blockedConnect,
+          code: 'permission-denied',
+        );
+      }
+
+      final preview = FumblePreview.fromMap(profile);
+
       final already = await _connections.hasRemoteConnection(
         uid: scannerUid,
-        peerUid: preview.peerUid,
+        peerUid: peerUid,
       );
       if (already) {
         throw FumbleException(
@@ -145,6 +163,17 @@ class FumbleService {
     final peerCard = await _lookupPeerCard(peerUid);
     if (peerCard == null) {
       throw FumbleException(AppConstant.fumbleCodeNotFound, code: 'not-found');
+    }
+
+    final blocked = await _moderation.isBlockedEitherWay(
+      uidA: scannerUid,
+      uidB: peerUid,
+    );
+    if (blocked) {
+      throw FumbleException(
+        AppConstant.blockedConnect,
+        code: 'permission-denied',
+      );
     }
 
     final already = await _connections.hasRemoteConnection(

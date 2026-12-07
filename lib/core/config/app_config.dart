@@ -5,9 +5,10 @@ abstract final class AppConfig {
   static const String displayName = 'Fumble';
   static const String brandUpper = 'FUMBLE';
 
-  /// App Version 1 (not published / not live). Keep in sync with pubspec.
+  /// App Version 1 (not published / not live). Keep in sync with pubspec
+  /// (`version: name+build`). `scripts/bump_build.sh` updates both.
   static const String appVersionName = '1.0.0';
-  static const int appBuildNumber = 1;
+  static const int appBuildNumber = 3;
 
   static const String androidApplicationId = 'com.olivermann.fumble';
   static const String iosBundleId = 'com.olivermann.fumble';

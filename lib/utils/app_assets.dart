@@ -41,4 +41,8 @@ class AppIcons {
   static const IconData mic = Icons.mic_none_rounded;
   static const IconData privacy = Icons.privacy_tip_outlined;
   static const IconData terms = Icons.description_outlined;
+  static const IconData block = Icons.block;
+  static const IconData report = Icons.flag_outlined;
+  static const IconData support = Icons.support_agent_outlined;
+  static const IconData more = Icons.more_vert_rounded;
 }

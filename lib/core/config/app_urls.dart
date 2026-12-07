@@ -3,8 +3,8 @@ abstract final class AppUrls {
   AppUrls._();
 
   static const String websiteOrigin = 'https://myfumble.com';
-  static const String privacyPolicyUrl = '$websiteOrigin/privacy/';
-  static const String termsOfServiceUrl = '$websiteOrigin/terms/';
+  static const String privacyPolicyUrl = '$websiteOrigin/privacy-policy';
+  static const String termsOfServiceUrl = '$websiteOrigin/terms-of-use';
   static const String deleteAccountUrl = '$websiteOrigin/delete-account/';
   static const String supportEmail = 'hello@myfumble.com';
 

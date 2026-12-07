@@ -36,6 +36,13 @@ service cloud.firestore {
         && request.resource.data.email is string;
     }
 
+    function isBlockedEitherWay(uidA, uidB) {
+      return exists(/databases/$(database)/documents/users/$(uidA)/blocks/$(uidB))
+        || exists(/databases/$(database)/documents/users/$(uidB)/blocks/$(uidA));
+    }
+
+    function hasBlockedEmail(ownerUid, email) {
+      return exists(/databases/$(database)/documents/users/$(ownerUid)/blockedEmails/$(email));
     // AI image lock fields are Functions/Admin-only.
     function connectionAiFieldsUntouched() {
       return !request.resource.data.diff(resource.data).affectedKeys()
@@ -87,6 +94,9 @@ service cloud.firestore {
         allow read: if isOwner(userId);
 
         // Owner adds peer card to their own list.
+        allow create, update: if isOwner(userId)
+          && isValidConnectionPayload(peerId)
+          && !isBlockedEitherWay(userId, peerId);
         allow create: if isOwner(userId)
           && isValidConnectionPayload(peerId)
           && connectionAiFieldsAbsentOnCreate();
@@ -99,12 +109,14 @@ service cloud.firestore {
         allow create: if isSignedIn()
           && request.auth.uid == peerId
           && isValidConnectionPayload(peerId)
+          && !isBlockedEitherWay(userId, peerId);
           && connectionAiFieldsAbsentOnCreate();
 
         // Peer updates their own card fields (photo, share toggles, etc.).
         allow update: if isSignedIn()
           && request.auth.uid == peerId
           && isValidConnectionProfileSync(peerId)
+          && !isBlockedEitherWay(userId, peerId);
           && connectionAiFieldsUntouched();
 
         allow delete: if isOwner(userId) || request.auth.uid == peerId;
@@ -127,7 +139,37 @@ service cloud.firestore {
           && isEmailVerified()
           && request.resource.data.connectedUserId == request.auth.uid
           && request.resource.data.status == 'fumbled'
-          && resource.data.normalizedEmail == authEmail();
+          && resource.data.normalizedEmail == authEmail()
+          && !isBlockedEitherWay(userId, request.auth.uid);
+      }
+
+      // Block list — owner manages; blocked party may get their own entry.
+      match /blocks/{blockedUid} {
+        allow read: if isOwner(userId) || request.auth.uid == blockedUid;
+
+        allow create: if isOwner(userId)
+          && blockedUid == request.resource.data.blockedUid
+          && blockedUid != userId
+          && request.resource.data.blockedUid is string
+          && request.resource.data.keys().hasAll(['blockedUid', 'createdAt']);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId);
+      }
+
+      // Email index for Half Fumble invite rules (doc id = normalized email).
+      match /blockedEmails/{email} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && request.resource.data.email == email
+          && request.resource.data.blockedUid is string
+          && request.resource.data.keys().hasAll(['email', 'blockedUid', 'createdAt']);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId);
       }
     }
 
@@ -153,7 +195,11 @@ service cloud.firestore {
         && request.resource.data.inviterUserId == request.auth.uid
         && request.resource.data.normalizedEmail is string
         && request.resource.data.tokenHash is string
-        && request.resource.data.halfFumbleId is string;
+        && request.resource.data.halfFumbleId is string
+        && !hasBlockedEmail(
+          request.auth.uid,
+          request.resource.data.normalizedEmail
+        );
 
       // Invitee may see/act only after verifying ownership of invited email.
       allow read: if isSignedIn() && (
@@ -172,10 +218,44 @@ service cloud.firestore {
             (
               request.resource.data.status == 'fumbled'
               && request.resource.data.acceptedByUserId == request.auth.uid
+              && !isBlockedEitherWay(
+                resource.data.inviterUserId,
+                request.auth.uid
+              )
             )
           )
         )
       );
+    }
+
+    // User-generated content reports — create/read own; no client mutation.
+    match /user_reports/{reportId} {
+      allow create: if isSignedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reportedUid is string
+        && request.resource.data.reportedUid != request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasAll([
+          'reporterUid', 'reportedUid', 'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && (
+          !('description' in request.resource.data)
+          || (
+            request.resource.data.description is string
+            && request.resource.data.description.size() <= 500
+          )
+        );
+
+      allow read: if isSignedIn()
+        && resource.data.reporterUid == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // Manual moderation audit log — Admin SDK / Console only.
+    match /moderation_actions/{actionId} {
+      allow read, write: if false;
     }
   }
 }

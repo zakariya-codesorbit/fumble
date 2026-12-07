@@ -163,7 +163,18 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
         .toList();
   }
 
-  void _openIncoming(HalfFumbleInvitation invite) {
+  Future<void> _openIncoming(HalfFumbleInvitation invite) async {
+    final uid = ref.read(authServiceProvider).currentUser?.uid;
+    if (uid != null) {
+      final blocked = await ref
+          .read(moderationRepositoryProvider)
+          .isBlockedEitherWay(uidA: uid, uidB: invite.inviterUserId);
+      if (blocked) {
+        showAppToast(AppConstant.blockedOpenInvitation, isError: true);
+        ref.invalidate(incomingInvitationsProvider);
+        return;
+      }
+    }
     push(
       AppRoutes.invitationAccept,
       arguments: InvitationAcceptArgs(invitationId: invite.id),
@@ -177,6 +188,15 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
       return;
     }
     if (_busyInviteId != null) return;
+
+    final blocked = await ref
+        .read(moderationRepositoryProvider)
+        .isBlockedEitherWay(uidA: profile.uid, uidB: invite.inviterUserId);
+    if (blocked) {
+      showAppToast(AppConstant.blockedAcceptInvitation, isError: true);
+      ref.invalidate(incomingInvitationsProvider);
+      return;
+    }
 
     setState(() => _busyInviteId = invite.id);
     showLoadingDialog(message: AppConstant.loading);
