@@ -10,15 +10,18 @@ import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_actions.dart';
+import 'package:fumble/view/screens/fumble_screen/present_identity_screen.dart';
+import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/extention/widget_extension.dart';
 import 'package:fumble/view/widgets/feedback/app_loader.dart';
+import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 import 'package:fumble/view/widgets/qr/fumble_aura.dart';
 import 'package:fumble/view/widgets/qr/fumble_qr_code.dart';
 
-/// Home — animated share QR. Tap opens the scanner.
+/// Home — animated share QR. Tap opens the scanner; double-tap presents identity.
 class FumbleScreen extends ConsumerStatefulWidget {
   const FumbleScreen({super.key});
 
@@ -30,6 +33,7 @@ class _FumbleScreenState extends ConsumerState<FumbleScreen> {
   UserProfile? _cached;
   var _cacheLoaded = false;
   var _locationBootstrapped = false;
+  var _presentingIdentity = false;
 
   @override
   void initState() {
@@ -57,6 +61,14 @@ class _FumbleScreenState extends ConsumerState<FumbleScreen> {
       ref: ref,
       promptIfDenied: true,
     );
+  }
+
+  void _openPresentIdentity() {
+    if (!_presentingIdentity) setState(() => _presentingIdentity = true);
+  }
+
+  void _closePresentIdentity() {
+    if (_presentingIdentity) setState(() => _presentingIdentity = false);
   }
 
   @override
@@ -92,9 +104,31 @@ class _FumbleScreenState extends ConsumerState<FumbleScreen> {
       );
     }
     final payload = FumbleActions.qrPayload(profile);
+    final code = profile?.fumbleCode.trim() ?? '';
+    final aiCoins = profile?.aiCoins ?? 0;
     final qrKey = profile == null
         ? null
         : ValueKey('qr_${profile.uid}_${profile.name}');
+
+    // Base44: Present identity stays inside the Fumble tab (header + bottom nav).
+    if (_presentingIdentity) {
+      return BaseScreenWidget(
+        builder: (context) => ScaffoldContent(
+          appBar: AppAppBar(
+            title: AppConstant.brand,
+            brandTitle: true,
+            actions: [AiCoinsBadge(count: aiCoins)],
+          ),
+          body: PresentIdentityBody(
+            payload: payload,
+            code: code,
+            loading: !_cacheLoaded && live == null,
+            onReadTheirFumble: () => FumbleActions.openScanner(ref),
+            onDone: _closePresentIdentity,
+          ),
+        ),
+      );
+    }
 
     return BaseScreenWidget(
       builder: (context) => ScaffoldContent(
@@ -152,6 +186,7 @@ class _FumbleScreenState extends ConsumerState<FumbleScreen> {
                                   size: size,
                                   phase: FumbleAuraPhase.sharing,
                                   onTap: () => FumbleActions.openScanner(ref),
+                                  onDoubleTap: _openPresentIdentity,
                                   child: FumbleQrCode(
                                     key: qrKey,
                                     data: payload,

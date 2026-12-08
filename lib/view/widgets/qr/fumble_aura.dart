@@ -16,12 +16,14 @@ class FumbleAura extends StatefulWidget {
     this.phase = FumbleAuraPhase.idle,
     this.child,
     this.onTap,
+    this.onDoubleTap,
   });
 
   final double size;
   final FumbleAuraPhase phase;
   final Widget? child;
   final VoidCallback? onTap;
+  final VoidCallback? onDoubleTap;
 
   @override
   State<FumbleAura> createState() => _FumbleAuraState();
@@ -77,6 +79,7 @@ class _FumbleAuraState extends State<FumbleAura> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: widget.onTap,
+      onDoubleTap: widget.onDoubleTap,
       child: SizedBox.square(
         dimension: widget.size,
         child: AnimatedBuilder(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:fumble/core/navigation/app_routes.dart';
+import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/data/db/local_prefs.dart';
 import 'package:fumble/data/models/user_profile.dart';
 import 'package:fumble/services/fumble/fumble_qr.dart';
@@ -12,6 +14,11 @@ abstract final class FumbleActions {
 
   static void openScanner(WidgetRef ref) {
     ref.read(fumbleNotifierProvider.notifier).startFumble();
+  }
+
+  /// Full-screen Present identity (when not shown in-tab).
+  static void openPresentIdentity() {
+    push(AppRoutes.presentIdentity);
   }
 
   static Future<UserProfile?> loadCachedProfile(WidgetRef ref) async {

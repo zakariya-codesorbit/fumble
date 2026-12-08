@@ -16,6 +16,7 @@ import 'package:fumble/view/screens/connections_screen/wait2_preset_detail_scree
 import 'package:fumble/view/screens/fumble_screen/fumble_screen.dart';
 import 'package:fumble/view/screens/fumble_screen/fumble_scanner_screen.dart';
 import 'package:fumble/view/screens/fumble_screen/fumble_preview_screen.dart';
+import 'package:fumble/view/screens/fumble_screen/present_identity_screen.dart';
 import 'package:fumble/view/screens/main_screen/main_screen.dart';
 import 'package:fumble/view/screens/my_fumble_screen/my_fumble_screen.dart';
 import 'package:fumble/view/screens/setting_screen/blocked_users_screen.dart';
@@ -42,6 +43,7 @@ abstract final class AppRoutes {
   static const String addSomeone = '/add-someone';
   static const String invitationAccept = '/invitation-accept';
   static const String fumbleScanner = '/fumble-scanner';
+  static const String presentIdentity = '/present-identity';
   static const String fumblePreview = '/fumble-preview';
   static const String settings = '/settings';
   static const String blockedUsers = '/blocked-users';
@@ -98,6 +100,7 @@ abstract final class AppRoutes {
       );
     },
     fumbleScanner: (_) => const FumbleScannerScreen(),
+    presentIdentity: (_) => const PresentIdentityScreen(),
     fumblePreview: (_) => const FumblePreviewScreen(),
     settings: (_) => const SettingScreen(),
     blockedUsers: (_) => const BlockedUsersScreen(),

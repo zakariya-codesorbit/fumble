@@ -17,6 +17,13 @@ abstract final class AppConstant {
   static const String readyToScan = 'you\'re ready to connect';
   static const String fumbleCta = 'FUMBLE';
 
+  /// Present identity (double-tap Fumble home QR).
+  static const String yourFumble = 'YOUR FUMBLE';
+  static const String presentYourIdentity = 'Present your identity';
+  static const String showThisToPerson =
+      "Show this to the person you're connecting with.";
+  static const String readTheirFumble = 'Read their Fumble';
+
   static const String loginTitle = 'Welcome back';
   static const String loginSubtitle =
       'Sign in to access your Fumble profile and connections.';
