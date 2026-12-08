@@ -7,6 +7,44 @@ import 'package:fumble/utils/style.dart';
 abstract final class AppTheme {
   AppTheme._();
 
+  /// Full warm ColorScheme so Material 3 surface containers stay on-brand
+  /// (defaults are blue-grey and fight the Base44 gold/black look).
+  static const ColorScheme _scheme = ColorScheme.dark(
+    brightness: Brightness.dark,
+    primary: AppColors.primary,
+    onPrimary: AppColors.onPrimary,
+    primaryContainer: AppColors.surfaceAccent,
+    onPrimaryContainer: AppColors.brandScript,
+    secondary: AppColors.surfaceElevated,
+    onSecondary: AppColors.textPrimary,
+    secondaryContainer: AppColors.surfaceLow,
+    onSecondaryContainer: AppColors.textPrimary,
+    tertiary: AppColors.primaryMuted,
+    onTertiary: AppColors.onPrimary,
+    tertiaryContainer: AppColors.surfaceAccent,
+    onTertiaryContainer: AppColors.brandScript,
+    error: AppColors.error,
+    onError: AppColors.textPrimary,
+    errorContainer: AppColors.surfaceAccent,
+    onErrorContainer: AppColors.textPrimary,
+    surface: AppColors.surface,
+    onSurface: AppColors.textPrimary,
+    onSurfaceVariant: AppColors.textSecondary,
+    outline: AppColors.border,
+    outlineVariant: AppColors.navDivider,
+    shadow: AppColors.background,
+    scrim: AppColors.background,
+    inverseSurface: AppColors.textPrimary,
+    onInverseSurface: AppColors.background,
+    inversePrimary: AppColors.primaryMuted,
+    surfaceTint: AppColors.clear,
+    surfaceContainerLowest: AppColors.background,
+    surfaceContainerLow: AppColors.surfaceLow,
+    surfaceContainer: AppColors.surface,
+    surfaceContainerHigh: AppColors.surfaceElevated,
+    surfaceContainerHighest: AppColors.surfaceAccent,
+  );
+
   static ThemeData get dark => ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
@@ -14,17 +52,7 @@ abstract final class AppTheme {
     scaffoldBackgroundColor: AppColors.background,
     canvasColor: AppColors.background,
     primaryColor: AppColors.primary,
-    colorScheme: const ColorScheme.dark(
-      primary: AppColors.primary,
-      onPrimary: AppColors.onPrimary,
-      secondary: AppColors.surfaceElevated,
-      onSecondary: AppColors.textPrimary,
-      surface: AppColors.surface,
-      onSurface: AppColors.textPrimary,
-      error: AppColors.error,
-      onError: AppColors.textPrimary,
-      outline: AppColors.border,
-    ),
+    colorScheme: _scheme,
     appBarTheme: AppBarTheme(
       backgroundColor: AppColors.background,
       foregroundColor: AppColors.textPrimary,
@@ -41,12 +69,26 @@ abstract final class AppTheme {
     highlightColor: AppColors.clear,
     dialogTheme: const DialogThemeData(
       backgroundColor: AppColors.surfaceElevated,
+      surfaceTintColor: AppColors.clear,
       elevation: 0,
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: AppColors.surfaceElevated,
+      surfaceTintColor: AppColors.clear,
       elevation: 0,
       modalElevation: 0,
+    ),
+    cardTheme: const CardThemeData(
+      color: AppColors.surface,
+      surfaceTintColor: AppColors.clear,
+      elevation: 0,
+      shadowColor: AppColors.clear,
+    ),
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: AppColors.navBar,
+      indicatorColor: AppColors.surfaceAccent,
+      surfaceTintColor: AppColors.clear,
+      elevation: 0,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -72,6 +114,10 @@ abstract final class AppTheme {
         borderSide: const BorderSide(color: AppColors.primary),
       ),
       errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppStyle.radiusMd),
+        borderSide: const BorderSide(color: AppColors.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppStyle.radiusMd),
         borderSide: const BorderSide(color: AppColors.error),
       ),
