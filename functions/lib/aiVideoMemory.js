@@ -1,0 +1,514 @@
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.VIDEO_GENERATION_TOKEN_COST = void 0;
+const admin = __importStar(require("firebase-admin"));
+const https_1 = require("firebase-functions/v2/https");
+const crypto_1 = require("crypto");
+const aiImageMemory_1 = require("./aiImageMemory");
+const db = admin.firestore();
+const bucket = () => admin.storage().bucket();
+/** Backend-controlled cost (never trust the client). Video is more expensive. */
+exports.VIDEO_GENERATION_TOKEN_COST = 25;
+/**
+ * Fal Kling O3 Pro Reference-to-Video.
+ * Accepts start_image_url (locked AI image) + element identity refs (headshots).
+ */
+const FAL_MODEL_ID = "fal-ai/kling-video/o3/pro/reference-to-video";
+const FAL_QUEUE_BASE = `https://queue.fal.run/${FAL_MODEL_ID}`;
+/** Matches locked AI image landscape frame + reference sample style. */
+const VIDEO_DURATION_SECONDS = "8";
+const VIDEO_ASPECT_RATIO = "16:9";
+/**
+ * Exact approved hidden prompt (V1 Private Beta).
+ * Appended to the recorded memory — do not rewrite, shorten, or alter.
+ */
+const HIDDEN_VIDEO_PROMPT = "Nice cinematic cuts. Make sure dialogue is clear and correct in diction if spoken. Create a natural, engaging visual recreation of the recorded memory. Subjects should interact authentically, with realistic expressions, gestures, and conversational behavior appropriate to the encounter. Avoid invented or unintelligible dialogue. Let the story unfold naturally through their interactions, supported by appropriate ambient sound and music.";
+function requireAuth(request) {
+    if (!request.auth?.uid) {
+        throw new https_1.HttpsError("unauthenticated", "Authentication required.");
+    }
+    return request.auth.uid;
+}
+function isHttpUrl(value) {
+    if (typeof value !== "string")
+        return false;
+    const v = value.trim();
+    return v.startsWith("https://") || v.startsWith("http://");
+}
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function formatEncounterMeta(data) {
+    const parts = [];
+    const place = String(data.fumblePlace ?? "").trim();
+    if (place)
+        parts.push(`Location: ${place}`);
+    const fumbledAt = data.fumbledAt;
+    if (fumbledAt && typeof fumbledAt.toDate === "function") {
+        const d = fumbledAt.toDate();
+        parts.push(`Date: ${d.toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+        })}`);
+        parts.push(`Time: ${d.toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+        })}`);
+    }
+    return parts.join(". ");
+}
+/**
+ * Build Fal prompt: recorded memory + exact hidden instructions.
+ * Kling element tags are technical model wiring only (not creative rewrite).
+ */
+function buildVideoPrompt(input) {
+    const memory = input.memory.trim();
+    const meta = input.meta.trim();
+    const personA = input.ownerName.trim() || "Person A";
+    const personB = input.peerName.trim() || "Person B";
+    const memoryAndHidden = `${memory}. ${HIDDEN_VIDEO_PROMPT}`;
+    const metaPart = meta ? ` Encounter context: ${meta}.` : "";
+    return [
+        `Animate the start image into a short cinematic scene.`,
+        `@Element1 is ${personA}. @Element2 is ${personB}.`,
+        `Keep both faces consistent with their element reference photos and with the start image.`,
+        memoryAndHidden + metaPart,
+    ].join(" ");
+}
+async function assertConnectionAccess(uid, peerUid) {
+    const peer = peerUid.trim();
+    if (!peer || peer === uid) {
+        throw new https_1.HttpsError("invalid-argument", "Invalid peerUid.");
+    }
+    const snap = await db
+        .collection("users")
+        .doc(uid)
+        .collection("connections")
+        .doc(peer)
+        .get();
+    if (!snap.exists) {
+        throw new https_1.HttpsError("permission-denied", "You do not have access to this encounter.");
+    }
+    return snap.data();
+}
+async function callFalVideoGenerate(params) {
+    const submitRes = await fetch(FAL_QUEUE_BASE, {
+        method: "POST",
+        headers: {
+            Authorization: `Key ${params.apiKey}`,
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            prompt: params.prompt,
+            start_image_url: params.startImageUrl,
+            elements: [
+                {
+                    frontal_image_url: params.ownerPhotoUrl,
+                    reference_image_urls: [params.ownerPhotoUrl],
+                },
+                {
+                    frontal_image_url: params.peerPhotoUrl,
+                    reference_image_urls: [params.peerPhotoUrl],
+                },
+            ],
+            generate_audio: true,
+            duration: VIDEO_DURATION_SECONDS,
+            aspect_ratio: VIDEO_ASPECT_RATIO,
+            shot_type: "intelligent",
+            enable_safety_checker: true,
+        }),
+    });
+    if (!submitRes.ok) {
+        const body = await submitRes.text().catch(() => "");
+        console.error("Fal.ai video submit error", submitRes.status, body.slice(0, 800));
+        const lower = body.toLowerCase();
+        if (submitRes.status === 401 ||
+            submitRes.status === 403 ||
+            lower.includes("exhausted balance") ||
+            lower.includes("user is locked")) {
+            throw new https_1.HttpsError("failed-precondition", "AI video generation is temporarily unavailable. Our video provider has no credit left — please try again later.");
+        }
+        throw new https_1.HttpsError("internal", "Video generation failed. Please try again.");
+    }
+    const submitted = (await submitRes.json());
+    const requestId = String(submitted.request_id ?? "").trim();
+    if (!requestId) {
+        throw new https_1.HttpsError("internal", "Video provider returned no request id.");
+    }
+    const statusUrl = String(submitted.status_url ?? "").trim() ||
+        `${FAL_QUEUE_BASE}/requests/${requestId}/status`;
+    const resultUrl = String(submitted.response_url ?? "").trim() ||
+        `${FAL_QUEUE_BASE}/requests/${requestId}`;
+    // Poll queue until COMPLETED / FAILED (video jobs are long-running).
+    const deadline = Date.now() + 8 * 60 * 1000;
+    let delayMs = 2500;
+    while (Date.now() < deadline) {
+        await sleep(delayMs);
+        delayMs = Math.min(delayMs + 500, 8000);
+        const statusRes = await fetch(`${statusUrl}?logs=0`, {
+            method: "GET",
+            headers: { Authorization: `Key ${params.apiKey}` },
+        });
+        if (!statusRes.ok) {
+            const body = await statusRes.text().catch(() => "");
+            console.error("Fal.ai video status error", statusRes.status, body.slice(0, 500));
+            continue;
+        }
+        const statusJson = (await statusRes.json());
+        const status = String(statusJson.status ?? "").toUpperCase();
+        if (status === "COMPLETED")
+            break;
+        if (status === "FAILED" || status === "CANCELLED" || status === "ERROR") {
+            console.error("Fal.ai video failed", statusJson);
+            throw new https_1.HttpsError("internal", "Video generation failed. Please try again.");
+        }
+    }
+    const resultRes = await fetch(resultUrl, {
+        method: "GET",
+        headers: { Authorization: `Key ${params.apiKey}` },
+    });
+    if (!resultRes.ok) {
+        const body = await resultRes.text().catch(() => "");
+        console.error("Fal.ai video result error", resultRes.status, body.slice(0, 500));
+        throw new https_1.HttpsError("internal", "Video generation failed. Please try again.");
+    }
+    const resultJson = (await resultRes.json());
+    const videoUrl = resultJson.video?.url?.trim() ||
+        resultJson.data?.video?.url?.trim() ||
+        "";
+    if (!videoUrl) {
+        console.error("Fal.ai video missing url", JSON.stringify(resultJson).slice(0, 500));
+        throw new https_1.HttpsError("internal", "Video generation returned no video.");
+    }
+    return { videoUrl, requestId };
+}
+async function copyRemoteVideoToStorage(params) {
+    const res = await fetch(params.sourceUrl);
+    if (!res.ok) {
+        throw new https_1.HttpsError("internal", "Could not download generated video.");
+    }
+    const contentType = res.headers.get("content-type") || "video/mp4";
+    const buffer = Buffer.from(await res.arrayBuffer());
+    const file = bucket().file(params.storagePath);
+    await file.save(buffer, {
+        metadata: {
+            contentType,
+            metadata: {
+                purpose: "aiVideoMemory",
+            },
+        },
+        resumable: false,
+    });
+    const token = (0, crypto_1.randomUUID)();
+    await file.setMetadata({
+        metadata: {
+            firebaseStorageDownloadTokens: token,
+            purpose: "aiVideoMemory",
+        },
+    });
+    const encoded = encodeURIComponent(params.storagePath);
+    const downloadUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket().name}/o/` +
+        `${encoded}?alt=media&token=${token}`;
+    return { downloadUrl, contentType };
+}
+async function refundTokens(params) {
+    await db.runTransaction(async (tx) => {
+        const genSnap = await tx.get(params.generationRef);
+        if (!genSnap.exists)
+            return;
+        const gen = genSnap.data();
+        if (gen.refunded === true)
+            return;
+        if (gen.status === "succeeded" || gen.status === "refunded")
+            return;
+        const userRef = db.collection("users").doc(params.uid);
+        const userSnap = await tx.get(userRef);
+        const coins = Number(userSnap.data()?.aiCoins ?? 0);
+        tx.update(userRef, {
+            aiCoins: coins + params.amount,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        tx.update(params.generationRef, {
+            status: "refunded",
+            refunded: true,
+            refundReason: params.reason,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+    });
+}
+async function lockSucceededVideoGeneration(params) {
+    const { uid, peerUid, generationId } = params;
+    await assertConnectionAccess(uid, peerUid);
+    const generationRef = db
+        .collection("users")
+        .doc(uid)
+        .collection("connections")
+        .doc(peerUid)
+        .collection("aiVideoGenerations")
+        .doc(generationId);
+    const genSnap = await generationRef.get();
+    if (!genSnap.exists) {
+        throw new https_1.HttpsError("not-found", "Generation not found.");
+    }
+    const gen = genSnap.data();
+    if (gen.ownerUid !== uid || gen.peerUid !== peerUid) {
+        throw new https_1.HttpsError("permission-denied", "Not your generation.");
+    }
+    if (gen.status !== "succeeded") {
+        throw new https_1.HttpsError("failed-precondition", "Only a completed generation can be locked.");
+    }
+    const videoUrl = String(gen.videoUrl ?? "").trim();
+    const storagePath = String(gen.storagePath ?? "").trim();
+    if (!videoUrl || !storagePath) {
+        throw new https_1.HttpsError("failed-precondition", "Generation has no stored video.");
+    }
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const lockedFields = {
+        aiVideoUrl: videoUrl,
+        aiVideoStoragePath: storagePath,
+        aiVideoGenerationId: generationId,
+        aiVideoLockedAt: now,
+        updatedAt: now,
+    };
+    const batch = db.batch();
+    batch.set(db.collection("users").doc(uid).collection("connections").doc(peerUid), lockedFields, { merge: true });
+    batch.set(db.collection("users").doc(peerUid).collection("connections").doc(uid), lockedFields, { merge: true });
+    batch.set(generationRef, {
+        locked: true,
+        lockedAt: now,
+        updatedAt: now,
+    }, { merge: true });
+    await batch.commit();
+    return {
+        ok: true,
+        generationId,
+        videoUrl,
+        storagePath,
+        locked: true,
+    };
+}
+/**
+ * Generate an AI Video Memory for a Fumbled connection.
+ * Requires a locked AI Image Memory on the same encounter — never substitutes.
+ */
+exports.generateAiVideoMemory = (0, https_1.onCall)({
+    invoker: "public",
+    enforceAppCheck: false,
+    secrets: [aiImageMemory_1.falKey],
+    // Kling queue jobs commonly take several minutes.
+    timeoutSeconds: 540,
+    memory: "2GiB",
+}, async (request) => {
+    const uid = requireAuth(request);
+    const peerUid = String(request.data?.peerUid ?? "").trim();
+    const mode = String(request.data?.mode ?? "").trim().toLowerCase();
+    if (mode === "lock") {
+        const generationId = String(request.data?.generationId ?? "").trim();
+        if (!generationId) {
+            throw new https_1.HttpsError("invalid-argument", "generationId is required.");
+        }
+        return lockSucceededVideoGeneration({ uid, peerUid, generationId });
+    }
+    const connection = await assertConnectionAccess(uid, peerUid);
+    const memory = String(connection.note ?? "").trim();
+    if (memory.length < 8) {
+        throw new https_1.HttpsError("failed-precondition", "Record a memory before generating an AI video.");
+    }
+    const lockedImageUrl = String(connection.aiImageUrl ?? "").trim();
+    if (!isHttpUrl(lockedImageUrl)) {
+        throw new https_1.HttpsError("failed-precondition", "Lock an AI Image Memory before generating video.");
+    }
+    const ownerSnap = await db.collection("users").doc(uid).get();
+    if (!ownerSnap.exists) {
+        throw new https_1.HttpsError("not-found", "User profile missing.");
+    }
+    const owner = ownerSnap.data();
+    const ownerPhoto = owner.photoUrl;
+    const peerPhoto = connection.photoUrl;
+    if (!isHttpUrl(ownerPhoto) || !isHttpUrl(peerPhoto)) {
+        throw new https_1.HttpsError("failed-precondition", "Both people need cloud profile photos before AI video generation.");
+    }
+    const generationId = (0, crypto_1.randomUUID)();
+    const generationRef = db
+        .collection("users")
+        .doc(uid)
+        .collection("connections")
+        .doc(peerUid)
+        .collection("aiVideoGenerations")
+        .doc(generationId);
+    await db.runTransaction(async (tx) => {
+        const userRef = db.collection("users").doc(uid);
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists) {
+            throw new https_1.HttpsError("not-found", "User profile missing.");
+        }
+        const rawCoins = userSnap.data()?.aiCoins;
+        const hasAiCoinsField = rawCoins !== undefined && rawCoins !== null;
+        const DEFAULT_AI_COINS = 100;
+        const coins = hasAiCoinsField ? Number(rawCoins) : DEFAULT_AI_COINS;
+        console.info("generateAiVideoMemory token check", {
+            uid,
+            peerUid,
+            rawAiCoins: rawCoins ?? null,
+            parsedCoins: coins,
+            cost: exports.VIDEO_GENERATION_TOKEN_COST,
+            hasAiCoinsField,
+            seededDefault: !hasAiCoinsField,
+        });
+        if (!Number.isFinite(coins) || coins < exports.VIDEO_GENERATION_TOKEN_COST) {
+            throw new https_1.HttpsError("failed-precondition", `Not enough AI coins for video generation. balance=${Number.isFinite(coins) ? coins : 0} cost=${exports.VIDEO_GENERATION_TOKEN_COST}`);
+        }
+        tx.update(userRef, {
+            aiCoins: coins - exports.VIDEO_GENERATION_TOKEN_COST,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        tx.set(generationRef, {
+            generationId,
+            ownerUid: uid,
+            peerUid,
+            encounterPath: `users/${uid}/connections/${peerUid}`,
+            status: "pending",
+            tokenCost: exports.VIDEO_GENERATION_TOKEN_COST,
+            modelId: FAL_MODEL_ID,
+            memorySnapshot: memory,
+            encounterMeta: formatEncounterMeta(connection),
+            lockedAiImageUrl: lockedImageUrl,
+            ownerPhotoUrl: ownerPhoto,
+            peerPhotoUrl: peerPhoto,
+            refunded: false,
+            locked: false,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+    });
+    const prompt = buildVideoPrompt({
+        memory,
+        meta: formatEncounterMeta(connection),
+        ownerName: String(owner.name ?? "Person A"),
+        peerName: String(connection.name ?? "Person B"),
+    });
+    try {
+        await generationRef.set({
+            status: "running",
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        const fal = await callFalVideoGenerate({
+            apiKey: aiImageMemory_1.falKey.value(),
+            prompt,
+            startImageUrl: lockedImageUrl,
+            ownerPhotoUrl: ownerPhoto,
+            peerPhotoUrl: peerPhoto,
+        });
+        const storagePath = `users/${uid}/connections/${peerUid}/aiVideos/${generationId}.mp4`;
+        const stored = await copyRemoteVideoToStorage({
+            sourceUrl: fal.videoUrl,
+            storagePath,
+        });
+        await generationRef.set({
+            status: "succeeded",
+            videoUrl: stored.downloadUrl,
+            storagePath,
+            falRequestId: fal.requestId ?? null,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            completedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        // Auto-lock onto both connection docs (same UX as image Generate).
+        const locked = await lockSucceededVideoGeneration({
+            uid,
+            peerUid,
+            generationId,
+        });
+        return {
+            generationId,
+            status: "succeeded",
+            videoUrl: locked.videoUrl,
+            storagePath: locked.storagePath,
+            locked: true,
+            tokenCost: exports.VIDEO_GENERATION_TOKEN_COST,
+            modelId: FAL_MODEL_ID,
+        };
+    }
+    catch (error) {
+        console.error("generateAiVideoMemory failed", error);
+        await refundTokens({
+            uid,
+            amount: exports.VIDEO_GENERATION_TOKEN_COST,
+            generationRef,
+            reason: "generation_failed",
+        });
+        if (error instanceof https_1.HttpsError)
+            throw error;
+        throw new https_1.HttpsError("internal", "Video generation failed. Tokens were refunded.");
+    }
+});
+exports.getAiVideoGenerationStatus = (0, https_1.onCall)({
+    invoker: "public",
+    enforceAppCheck: false,
+}, async (request) => {
+    const uid = requireAuth(request);
+    const peerUid = String(request.data?.peerUid ?? "").trim();
+    const generationId = String(request.data?.generationId ?? "").trim();
+    if (!generationId) {
+        throw new https_1.HttpsError("invalid-argument", "generationId is required.");
+    }
+    await assertConnectionAccess(uid, peerUid);
+    const snap = await db
+        .collection("users")
+        .doc(uid)
+        .collection("connections")
+        .doc(peerUid)
+        .collection("aiVideoGenerations")
+        .doc(generationId)
+        .get();
+    if (!snap.exists) {
+        throw new https_1.HttpsError("not-found", "Generation not found.");
+    }
+    const data = snap.data();
+    if (data.ownerUid !== uid) {
+        throw new https_1.HttpsError("permission-denied", "Not your generation.");
+    }
+    return {
+        generationId,
+        status: data.status,
+        videoUrl: data.videoUrl ?? null,
+        locked: data.locked === true,
+        tokenCost: data.tokenCost ?? exports.VIDEO_GENERATION_TOKEN_COST,
+        modelId: data.modelId ?? FAL_MODEL_ID,
+        errorMessage: data.errorMessage ?? null,
+    };
+});
+//# sourceMappingURL=aiVideoMemory.js.map

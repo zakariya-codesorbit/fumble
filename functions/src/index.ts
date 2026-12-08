@@ -12,6 +12,11 @@ export {
   getAiImageGenerationStatus,
 } from "./aiImageMemory";
 
+export {
+  generateAiVideoMemory,
+  getAiVideoGenerationStatus,
+} from "./aiVideoMemory";
+
 const db = admin.firestore();
 
 function requireAuth(request: { auth?: { uid: string } }): string {

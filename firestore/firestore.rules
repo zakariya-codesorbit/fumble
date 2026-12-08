@@ -43,14 +43,20 @@ service cloud.firestore {
 
     function hasBlockedEmail(ownerUid, email) {
       return exists(/databases/$(database)/documents/users/$(ownerUid)/blockedEmails/$(email));
-    // AI image lock fields are Functions/Admin-only.
+    }
+
+    // AI image/video lock fields are Functions/Admin-only.
     function connectionAiFieldsUntouched() {
       return !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny([
             'aiImageUrl',
             'aiImageStoragePath',
             'aiImageGenerationId',
-            'aiImageLockedAt'
+            'aiImageLockedAt',
+            'aiVideoUrl',
+            'aiVideoStoragePath',
+            'aiVideoGenerationId',
+            'aiVideoLockedAt'
           ]);
     }
 
@@ -59,7 +65,11 @@ service cloud.firestore {
         'aiImageUrl',
         'aiImageStoragePath',
         'aiImageGenerationId',
-        'aiImageLockedAt'
+        'aiImageLockedAt',
+        'aiVideoUrl',
+        'aiVideoStoragePath',
+        'aiVideoGenerationId',
+        'aiVideoLockedAt'
       ]);
     }
 
@@ -94,11 +104,9 @@ service cloud.firestore {
         allow read: if isOwner(userId);
 
         // Owner adds peer card to their own list.
-        allow create, update: if isOwner(userId)
-          && isValidConnectionPayload(peerId)
-          && !isBlockedEitherWay(userId, peerId);
         allow create: if isOwner(userId)
           && isValidConnectionPayload(peerId)
+          && !isBlockedEitherWay(userId, peerId)
           && connectionAiFieldsAbsentOnCreate();
 
         allow update: if isOwner(userId)
@@ -109,20 +117,26 @@ service cloud.firestore {
         allow create: if isSignedIn()
           && request.auth.uid == peerId
           && isValidConnectionPayload(peerId)
-          && !isBlockedEitherWay(userId, peerId);
+          && !isBlockedEitherWay(userId, peerId)
           && connectionAiFieldsAbsentOnCreate();
 
         // Peer updates their own card fields (photo, share toggles, etc.).
         allow update: if isSignedIn()
           && request.auth.uid == peerId
           && isValidConnectionProfileSync(peerId)
-          && !isBlockedEitherWay(userId, peerId);
+          && !isBlockedEitherWay(userId, peerId)
           && connectionAiFieldsUntouched();
 
         allow delete: if isOwner(userId) || request.auth.uid == peerId;
 
         // AI image generation jobs — owner read only; writes via Admin SDK.
         match /aiImageGenerations/{generationId} {
+          allow read: if isOwner(userId);
+          allow write: if false;
+        }
+
+        // AI video generation jobs — owner read only; writes via Admin SDK.
+        match /aiVideoGenerations/{generationId} {
           allow read: if isOwner(userId);
           allow write: if false;
         }

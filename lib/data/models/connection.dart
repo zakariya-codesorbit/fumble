@@ -34,6 +34,10 @@ class Connection {
     this.aiImageStoragePath,
     this.aiImageGenerationId,
     this.aiImageLockedAt,
+    this.aiVideoUrl,
+    this.aiVideoStoragePath,
+    this.aiVideoGenerationId,
+    this.aiVideoLockedAt,
     required this.fumbledAt,
     required this.updatedAt,
     required this.syncStatus,
@@ -68,12 +72,21 @@ class Connection {
   final String? aiImageGenerationId;
   final DateTime? aiImageLockedAt;
 
+  /// Locked AI Video Memory URL (Firebase Storage). Server-written only.
+  final String? aiVideoUrl;
+  final String? aiVideoStoragePath;
+  final String? aiVideoGenerationId;
+  final DateTime? aiVideoLockedAt;
+
   final DateTime fumbledAt;
   final DateTime updatedAt;
   final SyncStatus syncStatus;
 
   bool get hasLockedAiImage =>
       aiImageUrl != null && aiImageUrl!.trim().isNotEmpty;
+
+  bool get hasLockedAiVideo =>
+      aiVideoUrl != null && aiVideoUrl!.trim().isNotEmpty;
 
   String get firstName {
     final parts = name.trim().split(RegExp(r'\s+'));
@@ -126,6 +139,10 @@ class Connection {
       aiImageStoragePath: _blankToNull(data['aiImageStoragePath'] as String?),
       aiImageGenerationId: _blankToNull(data['aiImageGenerationId'] as String?),
       aiImageLockedAt: _asDateTime(data['aiImageLockedAt']),
+      aiVideoUrl: _blankToNull(data['aiVideoUrl'] as String?),
+      aiVideoStoragePath: _blankToNull(data['aiVideoStoragePath'] as String?),
+      aiVideoGenerationId: _blankToNull(data['aiVideoGenerationId'] as String?),
+      aiVideoLockedAt: _asDateTime(data['aiVideoLockedAt']),
       fumbledAt: fumbledAt,
       updatedAt: _asDateTime(data['updatedAt']) ?? fumbledAt,
       syncStatus: SyncStatus.synced,
@@ -172,6 +189,15 @@ class Connection {
               row['ai_image_locked_at'] as int,
             )
           : null,
+      aiVideoUrl: _blankToNull(row['ai_video_url'] as String?),
+      aiVideoStoragePath: _blankToNull(row['ai_video_storage_path'] as String?),
+      aiVideoGenerationId:
+          _blankToNull(row['ai_video_generation_id'] as String?),
+      aiVideoLockedAt: row['ai_video_locked_at'] is int
+          ? DateTime.fromMillisecondsSinceEpoch(
+              row['ai_video_locked_at'] as int,
+            )
+          : null,
       fumbledAt: createdAt,
       updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
       syncStatus: SyncStatus.values.firstWhere(
@@ -205,6 +231,10 @@ class Connection {
       'ai_image_storage_path': aiImageStoragePath,
       'ai_image_generation_id': aiImageGenerationId,
       'ai_image_locked_at': aiImageLockedAt?.millisecondsSinceEpoch,
+      'ai_video_url': aiVideoUrl,
+      'ai_video_storage_path': aiVideoStoragePath,
+      'ai_video_generation_id': aiVideoGenerationId,
+      'ai_video_locked_at': aiVideoLockedAt?.millisecondsSinceEpoch,
       'created_at': fumbledAt.millisecondsSinceEpoch,
       'updated_at': updatedAt.millisecondsSinceEpoch,
       'sync_status': syncStatus.name,
@@ -243,6 +273,14 @@ class Connection {
     bool clearAiImageGenerationId = false,
     DateTime? aiImageLockedAt,
     bool clearAiImageLockedAt = false,
+    String? aiVideoUrl,
+    bool clearAiVideoUrl = false,
+    String? aiVideoStoragePath,
+    bool clearAiVideoStoragePath = false,
+    String? aiVideoGenerationId,
+    bool clearAiVideoGenerationId = false,
+    DateTime? aiVideoLockedAt,
+    bool clearAiVideoLockedAt = false,
     DateTime? fumbledAt,
     DateTime? updatedAt,
     SyncStatus? syncStatus,
@@ -283,6 +321,16 @@ class Connection {
       aiImageLockedAt: clearAiImageLockedAt
           ? null
           : (aiImageLockedAt ?? this.aiImageLockedAt),
+      aiVideoUrl: clearAiVideoUrl ? null : (aiVideoUrl ?? this.aiVideoUrl),
+      aiVideoStoragePath: clearAiVideoStoragePath
+          ? null
+          : (aiVideoStoragePath ?? this.aiVideoStoragePath),
+      aiVideoGenerationId: clearAiVideoGenerationId
+          ? null
+          : (aiVideoGenerationId ?? this.aiVideoGenerationId),
+      aiVideoLockedAt: clearAiVideoLockedAt
+          ? null
+          : (aiVideoLockedAt ?? this.aiVideoLockedAt),
       fumbledAt: fumbledAt ?? this.fumbledAt,
       updatedAt: updatedAt ?? this.updatedAt,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -311,6 +359,10 @@ class Connection {
         aiImageStoragePath == other.aiImageStoragePath &&
         aiImageGenerationId == other.aiImageGenerationId &&
         aiImageLockedAt == other.aiImageLockedAt &&
+        aiVideoUrl == other.aiVideoUrl &&
+        aiVideoStoragePath == other.aiVideoStoragePath &&
+        aiVideoGenerationId == other.aiVideoGenerationId &&
+        aiVideoLockedAt == other.aiVideoLockedAt &&
         fumbledAt == other.fumbledAt &&
         syncStatus == other.syncStatus;
   }

@@ -29,6 +29,7 @@ class ConnectionAiGroupCard extends StatelessWidget {
     this.aiVideoUrl,
     this.showVideoTab = true,
     this.isGeneratingImage = false,
+    this.isGeneratingVideo = false,
     this.isLockingImage = false,
     this.canLockImage = false,
     this.imageLocked = false,
@@ -51,6 +52,7 @@ class ConnectionAiGroupCard extends StatelessWidget {
   /// When false (Half Fumble detail), only Record Memory + AI Generation.
   final bool showVideoTab;
   final bool isGeneratingImage;
+  final bool isGeneratingVideo;
   final bool isLockingImage;
   final bool canLockImage;
   final bool imageLocked;
@@ -127,6 +129,7 @@ class ConnectionAiGroupCard extends StatelessWidget {
                 noteController: noteController,
                 imageUrl: aiImageUrl,
                 videoUrl: aiVideoUrl,
+                isGenerating: isGeneratingVideo,
                 onRegenerateTap: onRegenerateVideoTap,
                 onEditTap: onEditTap,
               ),
@@ -478,6 +481,7 @@ class _AiVideoPanel extends StatelessWidget {
     required this.noteController,
     this.imageUrl,
     this.videoUrl,
+    this.isGenerating = false,
     this.onRegenerateTap,
     this.onEditTap,
   });
@@ -485,6 +489,7 @@ class _AiVideoPanel extends StatelessWidget {
   final TextEditingController noteController;
   final String? imageUrl;
   final String? videoUrl;
+  final bool isGenerating;
   final VoidCallback? onRegenerateTap;
   final VoidCallback? onEditTap;
 
@@ -492,6 +497,7 @@ class _AiVideoPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final memory = noteController.text.trim();
     final quote = memory.isEmpty ? AppConstant.typeMemoryHint : '“$memory”';
+    final hasVideo = videoUrl?.trim().isNotEmpty ?? false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -519,12 +525,14 @@ class _AiVideoPanel extends StatelessWidget {
                   ),
                   AppConstant.editLabel
                       .toText(
-                        color: AppColors.textSecondary,
+                        color: isGenerating
+                            ? AppColors.textDisabled
+                            : AppColors.textSecondary,
                         fontSize: 12,
                         fontWeight: AppStyle.w600,
                         letterSpacing: 1,
                       )
-                      .onPress(onEditTap ?? () {}),
+                      .onPress(isGenerating ? () {} : (onEditTap ?? () {})),
                 ],
               ),
               12.height,
@@ -546,16 +554,37 @@ class _AiVideoPanel extends StatelessWidget {
           ),
         ),
         14.height,
-        AiTestVideoPlayer(
-          key: ValueKey(videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty'),
-          url: videoUrl,
-          posterImageUrl: imageUrl,
+        Stack(
+          children: [
+            AiTestVideoPlayer(
+              key: ValueKey(
+                videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty',
+              ),
+              url: videoUrl,
+              posterImageUrl: imageUrl,
+              aspectRatio: 16 / 9,
+            ),
+            if (isGenerating)
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: AiImageGeneratingOverlay(
+                    messages: AppConstant.aiVideoGeneratingMessages,
+                    icon: AppIcons.videocam,
+                  ),
+                ),
+              ),
+          ],
         ),
         20.height,
         _OutlinedAiButton(
-          label: AppConstant.regenerateVideo,
+          label: isGenerating
+              ? AppConstant.generating
+              : (hasVideo
+                  ? AppConstant.regenerateVideo
+                  : AppConstant.generateVideoMemory),
           icon: AppIcons.videocam,
-          onTap: onRegenerateTap,
+          onTap: isGenerating ? null : onRegenerateTap,
         ),
       ],
     );

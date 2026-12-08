@@ -287,6 +287,49 @@ class ConnectionRepository {
     unawaited(syncConnections(ownerUid));
   }
 
+  /// Applies a server-locked AI Video Memory onto the local connection row.
+  Future<void> applyLockedAiVideo({
+    required String ownerUid,
+    required String peerUid,
+    required String videoUrl,
+    required String generationId,
+    String? storagePath,
+    DateTime? lockedAt,
+  }) async {
+    final url = videoUrl.trim();
+    final peer = peerUid.trim();
+    final genId = generationId.trim();
+    if (ownerUid.isEmpty || peer.isEmpty || url.isEmpty || genId.isEmpty) {
+      return;
+    }
+
+    final existing = await _local.loadSingleConnection(
+      ownerUid: ownerUid,
+      peerUid: peer,
+    );
+    if (existing == null) return;
+
+    final now = lockedAt ?? DateTime.now();
+    final updated = existing.copyWith(
+      aiVideoUrl: url,
+      aiVideoStoragePath: storagePath?.trim().isNotEmpty == true
+          ? storagePath!.trim()
+          : existing.aiVideoStoragePath,
+      aiVideoGenerationId: genId,
+      aiVideoLockedAt: now,
+      updatedAt: now,
+      syncStatus: SyncStatus.synced,
+    );
+    if (updated.sameContent(existing)) {
+      _changes.add(ownerUid);
+      return;
+    }
+
+    await _local.saveConnection(ownerUid, updated);
+    _changes.add(ownerUid);
+    unawaited(syncConnections(ownerUid));
+  }
+
   /// Merges public-card fields into a locally saved offline connection.
   Future<void> enrichLocalConnection({
     required String ownerUid,
@@ -684,6 +727,23 @@ class ConnectionRepository {
         aiImageLockedAt: remote.aiImageLockedAt ?? local.aiImageLockedAt,
         clearAiImageLockedAt:
             remote.aiImageLockedAt == null && local.aiImageLockedAt == null,
+        // AI video lock fields are server-authored — always prefer remote.
+        aiVideoUrl: remote.aiVideoUrl ?? local.aiVideoUrl,
+        clearAiVideoUrl: !RepoUtils.filled(remote.aiVideoUrl) &&
+            !RepoUtils.filled(local.aiVideoUrl),
+        aiVideoStoragePath:
+            remote.aiVideoStoragePath ?? local.aiVideoStoragePath,
+        clearAiVideoStoragePath:
+            !RepoUtils.filled(remote.aiVideoStoragePath) &&
+                !RepoUtils.filled(local.aiVideoStoragePath),
+        aiVideoGenerationId:
+            remote.aiVideoGenerationId ?? local.aiVideoGenerationId,
+        clearAiVideoGenerationId:
+            !RepoUtils.filled(remote.aiVideoGenerationId) &&
+                !RepoUtils.filled(local.aiVideoGenerationId),
+        aiVideoLockedAt: remote.aiVideoLockedAt ?? local.aiVideoLockedAt,
+        clearAiVideoLockedAt:
+            remote.aiVideoLockedAt == null && local.aiVideoLockedAt == null,
         fumbledAt: remote.fumbledAt,
         updatedAt: remote.updatedAt,
         syncStatus: SyncStatus.synced,

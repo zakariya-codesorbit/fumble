@@ -195,6 +195,14 @@ abstract final class AppConstant {
   static const String aiImageLockedToast = 'AI Image Memory locked for this Fumble.';
   static const String aiImageProviderNoCredit =
       'AI image generation is temporarily unavailable. Our image provider has no credit left — please try again later.';
+  static const String aiVideoGenerateNeedMemory =
+      'Record a memory before generating an AI video.';
+  static const String aiVideoNeedLockedImage =
+      'Generate and lock an AI Image Memory before creating a video.';
+  static const String aiVideoLockedToast =
+      'AI Video Memory saved for this Fumble.';
+  static const String aiVideoProviderNoCredit =
+      'AI video generation is temporarily unavailable. Our video provider has no credit left — please try again later.';
 
   /// Rotating status lines shown while AI Image Memory is generating.
   static const List<String> aiImageGeneratingMessages = [
@@ -207,6 +215,20 @@ abstract final class AppConstant {
     'Stitching memory and place together…',
     'Bringing your encounter back to life…',
     'Almost there — refining the details…',
+    'One last pass for a natural look…',
+  ];
+
+  /// Rotating status lines shown while AI Video Memory is generating.
+  static const List<String> aiVideoGeneratingMessages = [
+    'Filming your memory into motion…',
+    'Animating the locked scene…',
+    'Keeping both faces recognizable…',
+    'Building natural gestures and cuts…',
+    'Adding ambient sound and music…',
+    'Extending the encounter, not inventing a new one…',
+    'Matching the locked image atmosphere…',
+    'Letting the conversation unfold…',
+    'Almost there — rendering the final cut…',
     'One last pass for a natural look…',
   ];
 

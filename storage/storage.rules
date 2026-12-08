@@ -30,5 +30,13 @@ service firebase.storage {
       allow write: if false;
       allow delete: if false;
     }
+
+    // AI Video Memory assets — written only by Cloud Functions (Admin SDK).
+    match /users/{userId}/connections/{peerId}/aiVideos/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.uid == userId || request.auth.uid == peerId);
+      allow write: if false;
+      allow delete: if false;
+    }
   }
 }

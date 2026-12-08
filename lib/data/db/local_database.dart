@@ -80,6 +80,10 @@ class LocalDatabase {
         ai_image_storage_path TEXT,
         ai_image_generation_id TEXT,
         ai_image_locked_at INTEGER,
+        ai_video_url TEXT,
+        ai_video_storage_path TEXT,
+        ai_video_generation_id TEXT,
+        ai_video_locked_at INTEGER,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         sync_status TEXT NOT NULL,
@@ -141,6 +145,25 @@ class LocalDatabase {
     if (!names.contains('ai_image_locked_at')) {
       await db.execute(
         'ALTER TABLE connections ADD COLUMN ai_image_locked_at INTEGER',
+      );
+    }
+    // Locked AI Video Memory fields (server-authored).
+    if (!names.contains('ai_video_url')) {
+      await db.execute('ALTER TABLE connections ADD COLUMN ai_video_url TEXT');
+    }
+    if (!names.contains('ai_video_storage_path')) {
+      await db.execute(
+        'ALTER TABLE connections ADD COLUMN ai_video_storage_path TEXT',
+      );
+    }
+    if (!names.contains('ai_video_generation_id')) {
+      await db.execute(
+        'ALTER TABLE connections ADD COLUMN ai_video_generation_id TEXT',
+      );
+    }
+    if (!names.contains('ai_video_locked_at')) {
+      await db.execute(
+        'ALTER TABLE connections ADD COLUMN ai_video_locked_at INTEGER',
       );
     }
   }

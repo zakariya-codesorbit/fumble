@@ -9,12 +9,19 @@ import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 
-/// Animated wait state for AI Image Memory generation.
+/// Animated wait state for AI Image / Video Memory generation.
 ///
-/// Cycles through [AppConstant.aiImageGeneratingMessages] with a fade/slide
+/// Cycles through [messages] (defaults to image copy) with a fade/slide
 /// transition and a branded pulsing loader.
 class AiImageGeneratingOverlay extends StatefulWidget {
-  const AiImageGeneratingOverlay({super.key});
+  const AiImageGeneratingOverlay({
+    super.key,
+    this.messages,
+    this.icon = AppIcons.autoAwesome,
+  });
+
+  final List<String>? messages;
+  final IconData icon;
 
   @override
   State<AiImageGeneratingOverlay> createState() =>
@@ -46,10 +53,13 @@ class _AiImageGeneratingOverlayState extends State<AiImageGeneratingOverlay>
     _scheduleNextMessage();
   }
 
+  List<String> get _messages =>
+      widget.messages ?? AppConstant.aiImageGeneratingMessages;
+
   void _scheduleNextMessage() {
     Future<void>.delayed(_messageInterval, () {
       if (!mounted) return;
-      final messages = AppConstant.aiImageGeneratingMessages;
+      final messages = _messages;
       if (messages.isEmpty) return;
       setState(() => _messageIndex = (_messageIndex + 1) % messages.length);
       _scheduleNextMessage();
@@ -65,7 +75,7 @@ class _AiImageGeneratingOverlayState extends State<AiImageGeneratingOverlay>
 
   @override
   Widget build(BuildContext context) {
-    final messages = AppConstant.aiImageGeneratingMessages;
+    final messages = _messages;
     final message = messages.isEmpty
         ? AppConstant.generating
         : messages[_messageIndex % messages.length];
@@ -100,7 +110,7 @@ class _AiImageGeneratingOverlayState extends State<AiImageGeneratingOverlay>
                           ),
                         ),
                         Icon(
-                          AppIcons.autoAwesome,
+                          widget.icon,
                           size: 24,
                           color: AppColors.primary.withValues(
                             alpha: 0.75 + (_pulse.value * 0.25),

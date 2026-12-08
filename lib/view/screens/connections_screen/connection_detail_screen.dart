@@ -8,6 +8,7 @@ import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/connection.dart';
 import 'package:fumble/services/ai/ai_image_memory_service.dart';
+import 'package:fumble/services/ai/ai_video_memory_service.dart';
 import 'package:fumble/services/network/connection_manager.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
@@ -63,8 +64,10 @@ class _ConnectionDetailScreenState
   var _listening = false;
   var _aiTab = ConnectionAiTab.record;
   var _generatingImage = false;
+  var _generatingVideo = false;
   var _lockingImage = false;
   String? _previewAiImageUrl;
+  String? _previewAiVideoUrl;
 
   @override
   void initState() {
@@ -170,7 +173,67 @@ class _ConnectionDetailScreenState
     if (!ok) setState(() => _saving = false);
   }
 
-  void _aiComingSoon() => showAppToast(AppConstant.aiComingSoon);
+  Future<void> _generateAiVideo(Connection connection) async {
+    if (_generatingVideo || _generatingImage || _lockingImage) return;
+    final memory = _note.text.trim();
+    if (memory.length < 8) {
+      showAppToast(AppConstant.aiVideoGenerateNeedMemory, isError: true);
+      setState(() => _aiTab = ConnectionAiTab.record);
+      return;
+    }
+    final lockedImage =
+        (_previewAiImageUrl ?? connection.aiImageUrl)?.trim() ?? '';
+    if (lockedImage.isEmpty && !connection.hasLockedAiImage) {
+      showAppToast(AppConstant.aiVideoNeedLockedImage, isError: true);
+      setState(() => _aiTab = ConnectionAiTab.generation);
+      return;
+    }
+
+    setState(() {
+      _generatingVideo = true;
+      _aiTab = ConnectionAiTab.video;
+    });
+    try {
+      final result = await ref
+          .read(aiVideoMemoryServiceProvider)
+          .generate(peerUid: connection.peerUid);
+      if (!mounted) return;
+
+      final videoUrl = result.videoUrl?.trim() ?? '';
+      final generationId = result.generationId.trim();
+      final ownerUid = ref.read(authServiceProvider).currentUser?.uid;
+      if (ownerUid != null &&
+          ownerUid.isNotEmpty &&
+          videoUrl.isNotEmpty &&
+          generationId.isNotEmpty) {
+        await ref.read(connectionRepositoryProvider).applyLockedAiVideo(
+              ownerUid: ownerUid,
+              peerUid: connection.peerUid,
+              videoUrl: videoUrl,
+              generationId: generationId,
+              storagePath: result.storagePath,
+            );
+      }
+
+      setState(() {
+        _previewAiVideoUrl = videoUrl.isEmpty ? null : videoUrl;
+        _generatingVideo = false;
+      });
+      showAppToast(AppConstant.aiVideoLockedToast);
+      ref.invalidate(currentUserProfileProvider);
+      ref.refreshConnectionsLists();
+    } on AiVideoMemoryException catch (e) {
+      debugPrint('[AiVideoMemory] UI generate error toast="${e.message}"');
+      if (!mounted) return;
+      setState(() => _generatingVideo = false);
+      showAppToast(e.message, isError: true);
+    } catch (e, st) {
+      debugPrint('[AiVideoMemory] UI generate unexpected: $e\n$st');
+      if (!mounted) return;
+      setState(() => _generatingVideo = false);
+      showAppToast(AppConstant.somethingWrong, isError: true);
+    }
+  }
 
   Future<void> _generateAiImage(Connection connection) async {
     if (_generatingImage || _lockingImage) return;
@@ -505,19 +568,33 @@ class _ConnectionDetailScreenState
                               !_saving &&
                               !_listening &&
                               !_generatingImage &&
+                              !_generatingVideo &&
                               !_lockingImage,
                           aiImageUrl:
                               _previewAiImageUrl ?? connection.aiImageUrl,
+                          aiVideoUrl:
+                              _previewAiVideoUrl ?? connection.aiVideoUrl,
                           isGeneratingImage: _generatingImage,
+                          isGeneratingVideo: _generatingVideo,
                           isLockingImage: _lockingImage,
                           imageLocked: connection.hasLockedAiImage,
-                          onRecordTap: _saving || _generatingImage || _lockingImage
+                          onRecordTap: _saving ||
+                                  _generatingImage ||
+                                  _generatingVideo ||
+                                  _lockingImage
                               ? null
                               : _toggleVoiceMemory,
-                          onGenerateTap: _saving || _lockingImage
+                          onGenerateTap: _saving ||
+                                  _lockingImage ||
+                                  _generatingVideo
                               ? null
                               : () => _generateAiImage(connection),
-                          onRegenerateVideoTap: _aiComingSoon,
+                          onRegenerateVideoTap: _saving ||
+                                  _generatingImage ||
+                                  _lockingImage ||
+                                  _generatingVideo
+                              ? null
+                              : () => _generateAiVideo(connection),
                           onEditTap: () =>
                               setState(() => _aiTab = ConnectionAiTab.record),
                         ),
