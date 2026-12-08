@@ -74,6 +74,49 @@ class PhoneCountryField extends StatefulWidget {
     return '$code$digits';
   }
 
+  /// Base44 display format — e.g. `+1 240-343-5678`.
+  static String formatDisplay(String? stored) {
+    final raw = stored?.trim() ?? '';
+    if (raw.isEmpty) return '';
+    final parsed = parseStored(raw);
+    final digits = parsed.national.replaceAll(RegExp(r'\D'), '');
+    final code = parsed.dialCode.startsWith('+')
+        ? parsed.dialCode
+        : '+${parsed.dialCode}';
+    if (digits.isEmpty) return code;
+    final national = formatNationalGrouped(
+      digits: digits,
+      dialCode: code,
+    );
+    return '$code $national';
+  }
+
+  /// Groups national digits for display / input (US: `240-343-5678`).
+  static String formatNationalGrouped({
+    required String digits,
+    required String dialCode,
+  }) {
+    final clean = digits.replaceAll(RegExp(r'\D'), '');
+    final isNanp = dialCode == '+1' || dialCode == '1';
+    if (isNanp) {
+      final limited =
+          clean.length > 10 ? clean.substring(0, 10) : clean;
+      final buf = StringBuffer();
+      for (var i = 0; i < limited.length; i++) {
+        if (i == 3 || i == 6) buf.write('-');
+        buf.write(limited[i]);
+      }
+      return buf.toString();
+    }
+    // Other countries: groups of 3–4 for readability.
+    final buf = StringBuffer();
+    for (var i = 0; i < clean.length; i++) {
+      if (i > 0 && i % 3 == 0) buf.write(' ');
+      buf.write(clean[i]);
+    }
+    return buf.toString();
+  }
+
   /// Best-effort split of a stored E.164-ish value into dial code + national.
   static ({String dialCode, String countryCode, String national}) parseStored(
     String? stored, {
@@ -180,8 +223,8 @@ class PhoneCountryFieldState extends State<PhoneCountryField> {
             Container(
               height: 52.h,
               decoration: BoxDecoration(
-                color: AppColors.inputFill,
-                borderRadius: BorderRadius.circular(AppStyle.radiusMd),
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AppColors.border),
               ),
               child: CountryCodePicker(
@@ -295,17 +338,15 @@ class PhoneCountryFieldState extends State<PhoneCountryField> {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: AppStyle.w400,
-                  color: AppColors.textTertiary,
+                  color: AppColors.textPrimary,
                   fontFamily: AppStyle.fontFamily,
                   fontFamilyFallback: AppStyle.fontFamilyFallback,
                 ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(15),
+                  _NationalPhoneFormatter(dialCode: _dialCode),
                 ],
                 onTapOutside: (_) {
                   FocusScope.of(context).unfocus();
-                  // Prefer parent TapRegion for dismiss; keep as fallback.
                   widget.onTapOutside?.call();
                 },
                 validator: (value) {
@@ -323,6 +364,24 @@ class PhoneCountryFieldState extends State<PhoneCountryField> {
                     color: AppColors.textDisabled,
                     fontFamilyFallback: AppStyle.fontFamilyFallback,
                   ),
+                  filled: true,
+                  fillColor: AppColors.background,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
                   errorStyle: TextStyle(
                     fontSize: 12,
                     color: AppColors.error,
@@ -334,6 +393,32 @@ class PhoneCountryFieldState extends State<PhoneCountryField> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Formats national number while typing (US: `240-343-5678`).
+class _NationalPhoneFormatter extends TextInputFormatter {
+  _NationalPhoneFormatter({required this.dialCode});
+
+  final String dialCode;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    final maxLen = (dialCode == '+1' || dialCode == '1') ? 10 : 15;
+    final limited =
+        digits.length > maxLen ? digits.substring(0, maxLen) : digits;
+    final formatted = PhoneCountryField.formatNationalGrouped(
+      digits: limited,
+      dialCode: dialCode.startsWith('+') ? dialCode : '+$dialCode',
+    );
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
     );
   }
 }

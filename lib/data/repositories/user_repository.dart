@@ -49,6 +49,7 @@ class UserRepository {
       name: name.trim(),
       email: email.trim().toLowerCase(),
       fumbleCode: fumbleCode,
+      gender: UserProfile.genderMale,
     );
 
     await _userRef(uid).set(profile.toCreateMap());

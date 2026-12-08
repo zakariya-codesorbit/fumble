@@ -21,6 +21,8 @@ class MyFumbleYouAreCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final selected = gender ?? UserProfile.genderMale;
+
     return MyFumbleGroupCard(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       child: Column(
@@ -39,21 +41,21 @@ class MyFumbleYouAreCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppColors.inputFill,
               borderRadius: BorderRadius.circular(25),
-              border: Border.all(color: AppColors.border, width: 1.2),
+              border: Border.all(color: AppColors.border, width: 1),
             ),
             child: Row(
               children: [
                 Expanded(
                   child: _GenderChip(
                     label: AppConstant.genderMale,
-                    selected: gender == UserProfile.genderMale,
+                    selected: selected == UserProfile.genderMale,
                     onTap: () => onChanged(UserProfile.genderMale),
                   ),
                 ),
                 Expanded(
                   child: _GenderChip(
                     label: AppConstant.genderFemale,
-                    selected: gender == UserProfile.genderFemale,
+                    selected: selected == UserProfile.genderFemale,
                     onTap: () => onChanged(UserProfile.genderFemale),
                   ),
                 ),

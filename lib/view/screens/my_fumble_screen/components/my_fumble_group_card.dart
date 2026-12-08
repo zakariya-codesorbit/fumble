@@ -21,7 +21,7 @@ class MyFumbleGroupCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border, width: 1.2),
+        border: Border.all(color: AppColors.border, width: 1),
       ),
       child: child,
     );

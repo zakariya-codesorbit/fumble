@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-
 import 'package:fumble/core/navigation/app_nav_index.dart';
 import 'package:fumble/core/navigation/navigator_keys.dart';
 import 'package:fumble/core/theme/colors.dart';
@@ -43,7 +41,6 @@ class MyFumbleScreen extends ConsumerWidget {
           actions: [
             AiCoinsBadge(
               count: profileAsync.valueOrNull?.aiCoins ?? 0,
-              onTap: ProfileActions.showAiImageComingSoon,
             ),
           ],
         ),
@@ -146,7 +143,10 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     final parsed = PhoneCountryField.parseStored(profile.phone);
     _phoneDialCode = parsed.dialCode;
     _phoneCountryCode = parsed.countryCode;
-    _phone.text = parsed.national;
+    _phone.text = PhoneCountryField.formatNationalGrouped(
+      digits: parsed.national,
+      dialCode: parsed.dialCode,
+    );
     _phoneFieldKey.currentState?.applyCountry(
       countryCode: parsed.countryCode,
       dialCode: parsed.dialCode,
@@ -157,7 +157,10 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     final parsed = PhoneCountryField.parseStored(profile.whatsApp);
     _whatsAppDialCode = parsed.dialCode;
     _whatsAppCountryCode = parsed.countryCode;
-    _whatsApp.text = parsed.national;
+    _whatsApp.text = PhoneCountryField.formatNationalGrouped(
+      digits: parsed.national,
+      dialCode: parsed.dialCode,
+    );
     _whatsAppFieldKey.currentState?.applyCountry(
       countryCode: parsed.countryCode,
       dialCode: parsed.dialCode,
@@ -255,17 +258,11 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     final photoChanged =
         edit.localPhoto != null || edit.avatarAsset != null || edit.removePhoto;
     final canSave = _textChanged || photoChanged;
-    final memberSince = profile.createdAt != null
-        ? DateFormat('MMMM yyyy').format(profile.createdAt!)
-        : null;
     final displayPhone =
         _fullPhone().isNotEmpty ? _fullPhone() : profile.phone;
     final displayName =
         _name.text.trim().isEmpty ? profile.name : _name.text.trim();
     final firstName = displayName.trim().split(RegExp(r'\s+')).first;
-    final qrPayload = ref.read(profileNotifierProvider.notifier).qrPayload(
-          profile,
-        );
 
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
@@ -313,15 +310,11 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
               photoUrl: edit.displayPhotoUrl(profile),
               localFile: edit.localPhoto,
               avatarAsset: edit.avatarAsset,
-              qrPayload: qrPayload,
-              fumbleCode: profile.fumbleCode,
               onCameraTap: () => ProfileActions.showPhotoSheet(
                 context: context,
                 ref: ref,
               ),
               onAiTap: ProfileActions.showAiImageComingSoon,
-              onCopyCode: () =>
-                  ProfileActions.copyFumbleCode(ref, profile.fumbleCode),
             ),
             16.height,
             MyFumbleYouAreCard(
@@ -364,28 +357,9 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
                 setState(() {});
               },
               onChanged: () => setState(() {}),
-              onChoosePhoto: () => ProfileActions.showPhotoSheet(
-                context: context,
-                ref: ref,
-              ),
               onSave: canSave && !edit.isSaving ? _save : null,
               isSaving: edit.isSaving,
-              showSaveButton: canSave || edit.isSaving,
-              localPhoto: edit.localPhoto,
-              avatarAsset: edit.avatarAsset,
-              hasExistingPhoto: profile.hasPhoto && !edit.removePhoto,
             ),
-            if (memberSince != null) ...[
-              20.height,
-              Center(
-                child: AppConstant.memberSinceLabel(memberSince).toText(
-                  fontSize: 12,
-                  fontWeight: AppStyle.w500,
-                  color: AppColors.textTertiary,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
           ],
         ),
       ),

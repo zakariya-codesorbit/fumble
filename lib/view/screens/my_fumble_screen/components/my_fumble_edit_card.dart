@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import 'package:fumble/core/theme/colors.dart';
@@ -11,7 +9,7 @@ import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 
-/// g4 — Edit My Fumble form.
+/// Edit My Fumble form — matches Base44 fields (name, phone, WhatsApp, bio).
 class MyFumbleEditCard extends StatelessWidget {
   const MyFumbleEditCard({
     super.key,
@@ -30,13 +28,8 @@ class MyFumbleEditCard extends StatelessWidget {
     required this.onWhatsAppChanged,
     required this.onWhatsAppCountryChanged,
     required this.onChanged,
-    required this.onChoosePhoto,
     required this.onSave,
     required this.isSaving,
-    required this.showSaveButton,
-    this.localPhoto,
-    this.avatarAsset,
-    this.hasExistingPhoto = false,
   });
 
   final TextEditingController nameController;
@@ -54,25 +47,8 @@ class MyFumbleEditCard extends StatelessWidget {
   final ValueChanged<String> onWhatsAppChanged;
   final VoidCallback onWhatsAppCountryChanged;
   final VoidCallback onChanged;
-  final VoidCallback onChoosePhoto;
   final VoidCallback? onSave;
   final bool isSaving;
-  final bool showSaveButton;
-  final File? localPhoto;
-  final String? avatarAsset;
-  final bool hasExistingPhoto;
-
-  String get _photoLabel {
-    if (localPhoto != null) {
-      final name = localPhoto!.path.split(Platform.pathSeparator).last;
-      return name.isEmpty ? AppConstant.changePhoto : name;
-    }
-    if (avatarAsset != null && avatarAsset!.trim().isNotEmpty) {
-      return avatarAsset!.split('/').last;
-    }
-    if (hasExistingPhoto) return AppConstant.changePhoto;
-    return AppConstant.noFileChosen;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,42 +106,6 @@ class MyFumbleEditCard extends StatelessWidget {
           ),
           16.height,
           _LabeledField(
-            label: AppConstant.profilePhotoLabel,
-            child: Row(
-              children: [
-                Material(
-                  color: AppColors.textPrimary,
-                  borderRadius: BorderRadius.circular(8),
-                  child: InkWell(
-                    onTap: onChoosePhoto,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      child: AppConstant.chooseFile.toText(
-                        fontSize: 13,
-                        fontWeight: AppStyle.w600,
-                        color: AppColors.background,
-                      ),
-                    ),
-                  ),
-                ),
-                12.width,
-                Expanded(
-                  child: _photoLabel.toText(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                    maxLine: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          16.height,
-          _LabeledField(
             label: AppConstant.bioLabel,
             child: _EditInput(
               controller: bioController,
@@ -174,14 +114,12 @@ class MyFumbleEditCard extends StatelessWidget {
               onChanged: (_) => onChanged(),
             ),
           ),
-          if (showSaveButton) ...[
-            24.height,
-            PrimaryButton(
-              buttonName: AppConstant.saveProfile,
-              radius: AppStyle.radiusMd,
-              onPressed: isSaving ? null : onSave,
-            ),
-          ],
+          24.height,
+          PrimaryButton(
+            buttonName: AppConstant.saveProfile,
+            radius: AppStyle.radiusMd,
+            onPressed: isSaving ? null : onSave,
+          ),
         ],
       ),
     );
@@ -216,14 +154,12 @@ class _EditInput extends StatelessWidget {
     required this.controller,
     required this.hint,
     this.maxLines = 1,
-    this.keyboardType,
     this.onChanged,
   });
 
   final TextEditingController controller;
   final String hint;
   final int maxLines;
-  final TextInputType? keyboardType;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -231,7 +167,6 @@ class _EditInput extends StatelessWidget {
     return TextField(
       controller: controller,
       maxLines: maxLines,
-      keyboardType: keyboardType,
       cursorColor: AppColors.primary,
       onChanged: onChanged,
       onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
