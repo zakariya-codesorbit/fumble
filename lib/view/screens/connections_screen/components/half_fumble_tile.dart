@@ -68,8 +68,7 @@ class HalfFumbleTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (aiImageUrl?.trim().isNotEmpty ?? false)
-                ConnectionAiMemoryBanner(imageUrl: aiImageUrl),
+              ConnectionAiMemoryBanner(imageUrl: aiImageUrl),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
                 child: Column(

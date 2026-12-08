@@ -73,8 +73,17 @@ class _AiImagePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.surfaceElevated,
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment(0, -0.15),
+          radius: 0.95,
+          colors: [
+            Color(0xFF14110D),
+            AppColors.background,
+          ],
+        ),
+      ),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -82,13 +91,15 @@ class _AiImagePlaceholder extends StatelessWidget {
             const Icon(
               AppIcons.autoAwesome,
               color: AppColors.primary,
-              size: 28,
+              size: 40,
             ),
-            8.height,
-            AppConstant.aiImagePlaceholder.toText(
+            12.height,
+            AppConstant.aiMomentToRemember.toText(
               color: AppColors.textSecondary,
-              fontSize: 13,
-              fontWeight: AppStyle.w500,
+              fontSize: 12,
+              fontWeight: AppStyle.w600,
+              letterSpacing: 1.4,
+              textAlign: TextAlign.center,
             ),
           ],
         ),

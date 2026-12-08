@@ -55,8 +55,7 @@ class IncomingInvitationTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (aiImageUrl?.trim().isNotEmpty ?? false)
-            ConnectionAiMemoryBanner(imageUrl: aiImageUrl),
+          ConnectionAiMemoryBanner(imageUrl: aiImageUrl),
           Material(
             color: Colors.transparent,
             child: InkWell(

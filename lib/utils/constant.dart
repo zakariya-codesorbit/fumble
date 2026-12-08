@@ -189,6 +189,7 @@ abstract final class AppConstant {
   static const String regenerateVideo = 'Regenerate video';
   static const String editLabel = 'EDIT';
   static const String aiImagePlaceholder = 'Fumble AI image';
+  static const String aiMomentToRemember = 'A MOMENT TO REMEMBER';
   static const String aiComingSoon = 'AI generation is coming soon.';
   static const String aiImageGenerateNeedMemory =
       'Record a memory before generating an AI image.';

@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/connection.dart';
 import 'package:fumble/services/location/fumble_location_service.dart';
 import 'package:fumble/utils/app_assets.dart';
-import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/screens/connections_screen/components/connection_ai_memory_banner.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
+import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/profile_avatar.dart';
 
 class ConnectionTile extends StatefulWidget {
@@ -105,6 +106,16 @@ class _ConnectionTileState extends State<ConnectionTile> {
     return raw.toUpperCase();
   }
 
+  String _quotedNote(String note) {
+    final trimmed = note.trim();
+    if (trimmed.isEmpty) return '';
+    if ((trimmed.startsWith('“') && trimmed.endsWith('”')) ||
+        (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+      return trimmed;
+    }
+    return '“$trimmed”';
+  }
+
   @override
   Widget build(BuildContext context) {
     final connection = widget.connection;
@@ -113,11 +124,12 @@ class _ConnectionTileState extends State<ConnectionTile> {
     final note = connection.note?.trim() ?? '';
     final canDelete = widget.onDeleteTap != null;
     final place = _fumbleLocationText(connection);
-    final placeUnset = place == AppConstant.fumbleLocationNotSet;
     final status = _statusLabel(connection);
+    final phoneDisplay =
+        PhoneCountryField.formatDisplay(connection.visiblePhone);
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(24),
       child: Stack(
         children: [
           if (canDelete)
@@ -168,31 +180,34 @@ class _ConnectionTileState extends State<ConnectionTile> {
                 width: double.infinity,
                 decoration: BoxDecoration(
                   color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.20),
+                  ),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (widget.aiImageUrl?.trim().isNotEmpty ?? false)
-                      ConnectionAiMemoryBanner(
-                        imageUrl: widget.aiImageUrl,
+                    ConnectionAiMemoryBanner(
+                      imageUrl: widget.aiImageUrl,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(23),
                       ),
+                    ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               ProfileAvatar(
                                 photoUrl: connection.photoUrl,
                                 name: connection.name,
-                                size: 45.w,
+                                size: 44,
                               ),
-                              10.width,
+                              12.width,
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,22 +249,31 @@ class _ConnectionTileState extends State<ConnectionTile> {
                               ),
                             ],
                           ),
-                          10.height,
+                          if (phoneDisplay.isNotEmpty) ...[
+                            12.height,
+                            phoneDisplay.toText(
+                              fontSize: 14,
+                              fontWeight: AppStyle.w600,
+                              color: AppColors.textPrimary,
+                              letterSpacing: -0.2,
+                              maxLine: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                          6.height,
                           Row(
                             children: [
-                              Icon(
+                              const Icon(
                                 AppIcons.location,
                                 size: 14,
-                                color: AppColors.primary,
+                                color: AppColors.primaryMuted,
                               ),
                               6.width,
                               Expanded(
                                 child: place.toText(
                                   fontSize: 12,
                                   fontWeight: AppStyle.w500,
-                                  color: placeUnset
-                                      ? AppColors.textTertiary
-                                      : AppColors.textTertiary,
+                                  color: AppColors.textSecondary,
                                   maxLine: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -257,14 +281,16 @@ class _ConnectionTileState extends State<ConnectionTile> {
                             ],
                           ),
                           if (note.isNotEmpty) ...[
-                            10.height,
-                            note.toText(
-                              fontSize: 13,
+                            8.height,
+                            _quotedNote(note).toText(
+                              fontSize: 14,
                               fontWeight: AppStyle.w400,
-                              color: AppColors.textPrimary,
+                              color: AppColors.textPrimary.withValues(
+                                alpha: 0.90,
+                              ),
                               maxLine: 3,
                               overflow: TextOverflow.ellipsis,
-                              lineHeight: 1.35,
+                              lineHeight: 1.45,
                             ),
                           ],
                         ],
