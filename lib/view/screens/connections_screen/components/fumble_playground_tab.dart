@@ -11,7 +11,7 @@ import 'package:fumble/view/screens/connections_screen/fumble_playground_detail_
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 
-/// Fumble Playground tab — adventure grid matching Connections design.
+/// Fumble Playground tab — Base44 adventure grid.
 class FumblePlaygroundTab extends StatelessWidget {
   const FumblePlaygroundTab({super.key});
 
@@ -42,7 +42,7 @@ class FumblePlaygroundTab extends StatelessWidget {
                 ),
                 2.height,
                 AppConstant.fumblePlaygroundTagline.toText(
-                  color: AppColors.textTertiary,
+                  color: AppColors.textPrimary,
                   fontSize: 11,
                   fontWeight: AppStyle.w500,
                   fontStyle: FontStyle.italic,
@@ -59,7 +59,8 @@ class FumblePlaygroundTab extends StatelessWidget {
               crossAxisCount: 2,
               crossAxisSpacing: 12.w,
               mainAxisSpacing: 12.h,
-              childAspectRatio: 0.85,
+              // Tall enough for image + title + up to 3 description lines.
+              childAspectRatio: 0.72,
             ),
             delegate: SliverChildBuilderDelegate((context, index) {
               final adventure = adventures[index];
@@ -88,31 +89,34 @@ class _PlaygroundCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Base44: rounded-2xl border border-white/10 bg-card
     return Material(
       color: AppColors.clear,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Ink(
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.textPrimary.withValues(alpha: 0.10),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                flex: 13,
                 child: ClipRRect(
                   borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(13),
+                    top: Radius.circular(15),
                   ),
                   child: CachedNetworkImage(
                     imageUrl: adventure.imageUrl,
                     fit: BoxFit.cover,
                     width: double.infinity,
+                    height: double.infinity,
                     placeholder: (_, _) =>
                         const ColoredBox(color: AppColors.surfaceElevated),
                     errorWidget: (_, _, _) =>
@@ -120,34 +124,30 @@ class _PlaygroundCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Expanded(
-                flex: 7,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(10.w, 10.h, 10.w, 10.h),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      adventure.title.toText(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: AppStyle.w700,
-                        letterSpacing: 0.4,
-                        maxLine: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      4.height,
-                      Expanded(
-                        child: adventure.description.toText(
-                          color: AppColors.textTertiary,
-                          fontSize: 11,
-                          fontWeight: AppStyle.w400,
-                          maxLine: 3,
-                          overflow: TextOverflow.ellipsis,
-                          lineHeight: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    adventure.title.toText(
+                      color: AppColors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: AppStyle.w700,
+                      letterSpacing: 0.5,
+                      maxLine: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    4.height,
+                    adventure.description.toText(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: AppStyle.w400,
+                      maxLine: 3,
+                      overflow: TextOverflow.ellipsis,
+                      lineHeight: 1.35,
+                    ),
+                  ],
                 ),
               ),
             ],

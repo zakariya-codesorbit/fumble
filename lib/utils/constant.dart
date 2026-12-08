@@ -329,6 +329,12 @@ abstract final class AppConstant {
   static const String pickAFumbleAbove = 'Pick a Fumble above';
   static const String generateAdventure = 'GENERATE ADVENTURE';
   static const String shareWithAFumble = 'SHARE WITH A FUMBLE';
+  static const String playgroundTheThread = 'THE THREAD';
+  static const String playgroundThreadHint =
+      'Anyone in Fumble can post — say something about this adventure.';
+  static const String playgroundCommentHint = 'Add a comment…';
+  static const String playgroundNoComments =
+      'No comments yet. Be the first.';
   static const String connectionsEmptyTitle = 'No fumbles yet';
   static const String connectionsEmptyBody =
       'Fumble someone to save the moment here.';

@@ -1,77 +1,85 @@
-/// Temporary Fumble Playground adventure until CMS / FalAI content is wired.
+/// Fumble Playground adventure — content matched to Base44.
 class PlaygroundAdventure {
   const PlaygroundAdventure({
     required this.id,
     required this.title,
     required this.description,
     required this.imageUrl,
+    this.videoUrl,
   });
 
   final String id;
   final String title;
   final String description;
   final String imageUrl;
+  final String? videoUrl;
 }
 
 abstract final class PlaygroundAdventures {
   PlaygroundAdventures._();
+
+  static const _media =
+      'https://media.base44.com/images/public/6a789d07ec305ded14034c10';
+  static const _files =
+      'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10';
 
   static const List<PlaygroundAdventure> all = [
     PlaygroundAdventure(
       id: 'moon_landing',
       title: 'MOON LANDING',
       description: 'One giant leap for the two of you.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1446776877081-d282a0f896e2?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '$_media/5f1484104_generated_image.png',
+      videoUrl: '$_files/cb5f2fbcc_moon-landing.mp4',
     ),
     PlaygroundAdventure(
       id: 'rollercoaster',
       title: 'ROLLERCOASTER',
-      description: 'Hold on tight. This one\'s a scream.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1563990308267-1c6e4b099487?auto=format&fit=crop&w=800&q=80',
+      description: 'You two take the ride of your lives.',
+      imageUrl: '$_media/c54bd8fb3_generated_image.png',
+      videoUrl: '$_files/ec8d8d390_fumble-adventure.mp4',
     ),
     PlaygroundAdventure(
       id: 'bank_robbery',
       title: 'BANK ROBBERY',
-      description: 'Grab the bags. Don\'t look back.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80',
+      description:
+          'You and your partner pull off a daring heist and make your getaway.',
+      imageUrl: '$_media/9abda915e_generated_image.png',
+      videoUrl: '$_files/2948aa16efbe363e0676810cedc6780f_bank-robbery.mp4',
     ),
     PlaygroundAdventure(
       id: 'skydiving',
       title: 'SKYDIVING',
-      description: 'Jump together. Land later.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1521673461164-de300ebcfb17?auto=format&fit=crop&w=800&q=80',
+      description: 'Jump out of a plane together.',
+      imageUrl: '$_media/185ed8143_generated_image.png',
+      videoUrl: '$_files/f3afd3bf0798ea8db2987a9e4798b4ec_skydiving.mp4',
     ),
     PlaygroundAdventure(
       id: 'dinosaur_attack',
       title: 'DINOSAUR ATTACK',
-      description: 'Run. Don\'t feed the T-Rex.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1578662996442-48f60103fc96?auto=format&fit=crop&w=800&q=80',
+      description: "You're running for your lives!",
+      imageUrl: '$_media/6024428b8945baf319e985064da0c054_generated_image.png',
+      videoUrl: '$_files/fcd8a03228fe2ba623f4c204dbc94396_dinosaur-attack.mp4',
     ),
     PlaygroundAdventure(
-      id: 'street_race',
-      title: 'STREET RACE',
-      description: 'Neon lights. No speed limits.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=800&q=80',
+      id: 'emotional_movie',
+      title: 'EMOTIONAL MOVIE',
+      description: 'One tearjerker, two boxes of tissues.',
+      imageUrl: '$_files/f0673c2eafc3e00457ea3a01e0577178_emotional-movie.png',
+      videoUrl: '$_files/ec8d8d390_fumble-adventure.mp4',
     ),
     PlaygroundAdventure(
-      id: 'desert_chase',
-      title: 'DESERT CHASE',
-      description: 'Hot pursuit across the dunes.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1509316785289-025f5b846b35?auto=format&fit=crop&w=800&q=80',
+      id: 'disco_fever',
+      title: 'DISCO FEVER',
+      description: 'You two own the dance floor.',
+      imageUrl: '$_files/8562ce4302ca4ed4c37b6538c1148080_disco-fever.png',
+      videoUrl: '$_files/ec8d8d390_fumble-adventure.mp4',
     ),
     PlaygroundAdventure(
       id: 'big_wave',
       title: 'BIG WAVE',
-      description: 'Catch it or wipe out together.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1502680390469-be75caf25bf9?auto=format&fit=crop&w=800&q=80',
+      description: 'You take on a monster wave together.',
+      imageUrl: '$_media/ad9d10e74_generated_image.png',
+      videoUrl: '$_files/ec8d8d390_fumble-adventure.mp4',
     ),
   ];
 
