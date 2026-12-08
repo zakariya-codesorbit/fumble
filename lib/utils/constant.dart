@@ -164,13 +164,26 @@ abstract final class AppConstant {
   static const String fumbleLocationNotSet = 'Fumble location not set';
   static const String recordMemory = 'Record Memory';
   static const String listeningMemory = 'Listening…';
-  static const String typeMemoryHint = 'Or type a memory about how you met...';
+  static const String typeMemoryHint =
+      'e.g. We met by the Christmas tree at the Skyline Ballroom Hotel for the Tech & Cheers party, inside with a big crowd, talked product roadmaps, and never made it to the food table.';
   static const String savedPermanentlyWithFumble =
       'Saved permanently with this Fumble.';
   static const String recordMemoryTab = 'RECORD MEMORY';
-  static const String aiGenerationTab = 'AI GENERATION';
+  static const String aiGenerationTab = 'AI IMAGE MEMORY';
   static const String aiVideoMemoryTab = 'AI VIDEO MEMORY';
   static const String sayItLikeThis = 'SAY IT LIKE THIS';
+  static const String typeItOrSayItInOneGo = 'TYPE IT OR SAY IT IN ONE GO';
+  static const String fumbledMemoryHint =
+      'Type or record it. Three things are needed: the name of the place, whether you were inside or outside, and whether it was your first time or you had met before.';
+  static const String memoryChecklistPlace = 'NAME OF THE PLACE';
+  static const String memoryChecklistInsideOutside = 'INSIDE OR OUTSIDE';
+  static const String memoryChecklistFirstTime = 'FIRST TIME OR MET BEFORE';
+  static const String memoryChecklistOccasion = 'THE OCCASION (OPTIONAL)';
+  static const int fumbledMemoryMaxWords = 45;
+  static String fumbledMemoryWordCount(int count) =>
+      '$count/$fumbledMemoryMaxWords words';
+  static const String saveTheMemory = 'SAVE THE MEMORY';
+  static const String yourMemory = 'YOUR MEMORY';
   static const String aiMemoryLabel = 'AI MEMORY';
   static const String paintedFromYourMemory = 'PAINTED FROM YOUR MEMORY';
   static const String filmedFromYourMemory = 'FILMED FROM YOUR MEMORY';
@@ -187,6 +200,7 @@ abstract final class AppConstant {
   static const String lockImage = 'Lock Image';
   static const String imageLocked = 'Image locked';
   static const String regenerateVideo = 'Regenerate video';
+  static const String generateVideo = 'GENERATE VIDEO';
   static const String editLabel = 'EDIT';
   static const String aiImagePlaceholder = 'Fumble AI image';
   static const String aiMomentToRemember = 'A MOMENT TO REMEMBER';
@@ -284,7 +298,7 @@ abstract final class AppConstant {
       'What happened or what would you like to create?';
   static const String wait2FromGallery = 'FROM GALLERY';
   static const String wait2GenerateWithAi = 'GENERATE WITH AI';
-  static const String generateImageMemory = 'Generate Image Memory';
+  static const String generateImageMemory = 'GENERATE IMAGE MEMORY';
   static const String generateVideoMemory = 'Generate Video Memory';
   static const String wait2SampleTitle = 'Italy Trip';
   static const String wait2SampleLocation = 'Milan, italy';

@@ -255,7 +255,7 @@ class _ConnectionTileState extends State<ConnectionTile> {
                               fontSize: 14,
                               fontWeight: AppStyle.w600,
                               color: AppColors.textPrimary,
-                              letterSpacing: -0.2,
+                              letterSpacing: -0.4,
                               maxLine: 1,
                               overflow: TextOverflow.ellipsis,
                             ),

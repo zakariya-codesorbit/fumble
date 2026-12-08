@@ -30,6 +30,7 @@ import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/app_error_state.dart';
 import 'package:fumble/view/widgets/feedback/app_loader.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
+import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/profile/profile_card.dart';
@@ -481,6 +482,9 @@ class _ConnectionDetailScreenState
             final whatsAppNumber = connection.visibleWhatsApp?.trim();
             final showWhatsApp =
                 whatsAppNumber != null && whatsAppNumber.isNotEmpty;
+            final phoneDisplay = PhoneCountryField.formatDisplay(
+              connection.visiblePhone,
+            );
 
             return Column(
               children: [
@@ -511,9 +515,15 @@ class _ConnectionDetailScreenState
                         ProfileCardHeader(
                           name: shownName,
                           eyebrow: fumbleLabel.toUpperCase(),
+                          // Base44: text-xs tracking-[.2em], h-24 avatar, text-3xl font-black
+                          eyebrowFontSize: 12,
+                          eyebrowLetterSpacing: 2.4,
+                          avatarSize: 96,
+                          nameFontSize: 30,
+                          nameFontWeight: AppStyle.w900,
                           photoUrl: connection.photoUrl,
                           bio: connection.bio,
-                          phone: connection.visiblePhone,
+                          phone: phoneDisplay.isEmpty ? null : phoneDisplay,
                           hideBioWhenEmpty: true,
                           showEmail: false,
                           showNameEditIcon: !_saving,
@@ -533,8 +543,11 @@ class _ConnectionDetailScreenState
                           onText: () => ConnectionDetailActions.text(
                             connection.visiblePhone,
                           ),
-                          onWhatsApp: () =>
-                              ConnectionDetailActions.whatsApp(whatsAppNumber),
+                          onWhatsApp: showWhatsApp
+                              ? () => ConnectionDetailActions.whatsApp(
+                                    whatsAppNumber,
+                                  )
+                              : null,
                         ),
                         24.height,
                         if (_editingLocation)
@@ -579,6 +592,10 @@ class _ConnectionDetailScreenState
                           isGeneratingVideo: _generatingVideo,
                           isLockingImage: _lockingImage,
                           imageLocked: connection.hasLockedAiImage,
+                          canSaveMemory: dirty && !_saving,
+                          onSaveMemoryTap: dirty && !_saving
+                              ? () => _onSaveNote(connection)
+                              : null,
                           onRecordTap: _saving ||
                                   _generatingImage ||
                                   _generatingVideo ||

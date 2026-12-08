@@ -19,6 +19,7 @@ import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_reme
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/buttons/primary_button.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
+import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 import 'package:fumble/view/widgets/profile/profile_card.dart';
 
@@ -227,7 +228,9 @@ class _FumblePreviewScreenState extends ConsumerState<FumblePreviewScreen> {
                       ).toUpperCase(),
                       photoUrl: showDetails ? preview.photoUrl : null,
                       bio: showDetails ? preview.bio : null,
-                      phone: showDetails ? preview.phone : null,
+                      phone: showDetails
+                          ? PhoneCountryField.formatDisplay(preview.phone)
+                          : null,
                       hideBioWhenEmpty: true,
                       showEmail: false,
                       showContact: showDetails || showShimmer,

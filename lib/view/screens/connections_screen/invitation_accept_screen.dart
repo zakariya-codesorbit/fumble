@@ -18,6 +18,7 @@ import 'package:fumble/view/widgets/dialogs/loading_dialog.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
+import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 import 'package:fumble/view/widgets/profile/profile_card.dart';
 
@@ -353,7 +354,9 @@ class _InvitationAcceptScreenState
                                     invite?.inviterPhotoUrl,
                                 bio: public?.bio,
                                 phone: public?.sharePhone == true
-                                    ? public?.phone
+                                    ? PhoneCountryField.formatDisplay(
+                                        public?.phone,
+                                      )
                                     : null,
                                 hideBioWhenEmpty: true,
                                 showEmail: false,

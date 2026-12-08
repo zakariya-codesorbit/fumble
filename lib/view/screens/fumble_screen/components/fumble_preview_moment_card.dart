@@ -80,10 +80,11 @@ class FumblePreviewMomentCard extends StatelessWidget {
             ),
           ] else ...[
             AppConstant.theMomentLabel.toText(
+              // Base44: text-xs font-semibold uppercase tracking-[.2em]
               color: AppColors.primary,
               fontSize: 12,
               fontWeight: AppStyle.w600,
-              letterSpacing: 1.2,
+              letterSpacing: 2.4,
             ),
             2.height,
             Builder(
@@ -97,7 +98,7 @@ class FumblePreviewMomentCard extends StatelessWidget {
                           Flexible(
                             child: dateLabel.toText(
                               fontSize: 16,
-                              fontWeight: AppStyle.w500,
+                              fontWeight: AppStyle.w600,
                               color: AppColors.textPrimary,
                               maxLine: 1,
                               overflow: TextOverflow.ellipsis,

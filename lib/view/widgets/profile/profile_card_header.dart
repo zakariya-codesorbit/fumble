@@ -72,10 +72,18 @@ class ProfileCardHeader extends StatelessWidget {
     this.onText,
     this.onWhatsApp,
     this.topSpacing = 20,
+    this.eyebrowFontSize = 14,
+    this.eyebrowLetterSpacing = 1.2,
+    this.nameFontSize,
+    this.nameFontWeight = AppStyle.w700,
   });
 
   final String name;
   final String? eyebrow;
+  final double eyebrowFontSize;
+  final double eyebrowLetterSpacing;
+  final double? nameFontSize;
+  final FontWeight nameFontWeight;
   final String? photoUrl;
   final File? localFile;
   final String? avatarAsset;
@@ -143,13 +151,13 @@ class ProfileCardHeader extends StatelessWidget {
             width: double.infinity,
             child: eyebrow!.toText(
               color: AppColors.primary,
-              fontSize: 14,
+              fontSize: eyebrowFontSize,
               fontWeight: AppStyle.w600,
-              letterSpacing: 1.2,
+              letterSpacing: eyebrowLetterSpacing,
               textAlign: TextAlign.center,
             ),
           ),
-          16.height,
+          12.height,
         ],
         if (avatarLoading)
           _ShimmerBox(
@@ -177,6 +185,8 @@ class ProfileCardHeader extends StatelessWidget {
           onChanged: onNameChanged,
           onTapOutside: onNameTapOutside,
           onWhatsApp: onWhatsApp,
+          fontSize: nameFontSize,
+          fontWeight: nameFontWeight,
         ),
         if (contactLoading) ...[
           10.height,
@@ -272,16 +282,21 @@ class ProfileCardHeader extends StatelessWidget {
                     onTap: onText,
                   ),
                 ),
-                8.width,
-                Expanded(
-                  child: PillButton(
-                    label: AppConstant.whatsApp,
-                    iconAsset: AppIcons.iconWhatsapp,
-                    foregroundColor: AppColors.whatsApp,
-                    borderColor: AppColors.whatsAppMuted,
-                    onTap: onWhatsApp,
+                if (showWhatsAppIcon) ...[
+                  8.width,
+                  Expanded(
+                    child: PillButton(
+                      label: AppConstant.whatsApp,
+                      iconAsset: AppIcons.iconWhatsapp,
+                      // Base44: border-emerald-500/60 bg-emerald-500/10 text-emerald-400
+                      backgroundColor:
+                          AppColors.whatsApp.withValues(alpha: 0.10),
+                      foregroundColor: const Color(0xFF34D399),
+                      borderColor: AppColors.whatsApp.withValues(alpha: 0.60),
+                      onTap: onWhatsApp,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ],
@@ -303,6 +318,8 @@ class _NameRow extends StatelessWidget {
     this.onChanged,
     this.onTapOutside,
     this.onWhatsApp,
+    this.fontSize,
+    this.fontWeight = AppStyle.w700,
   });
 
   final String name;
@@ -314,6 +331,8 @@ class _NameRow extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final VoidCallback? onTapOutside;
   final VoidCallback? onWhatsApp;
+  final double? fontSize;
+  final FontWeight fontWeight;
 
   @override
   Widget build(BuildContext context) {
@@ -330,7 +349,8 @@ class _NameRow extends StatelessWidget {
     final gapEdit = 6.w;
     final gapWhatsApp = 8.w;
     const editSize = 18.0;
-    const whatsAppSize = 22.0;
+    // Base44 name row: h-5 (20)
+    const whatsAppSize = 20.0;
     var reserved = 0.0;
     List<Widget> trailing() {
       return [
@@ -338,7 +358,7 @@ class _NameRow extends StatelessWidget {
           SizedBox(width: gapEdit),
           _editIcon(onTap),
         ],
-        if (showWhatsAppIcon) ...[
+        if (showWhatsAppIcon && onWhatsApp != null) ...[
           SizedBox(width: gapWhatsApp),
           _whatsAppIcon(size: whatsAppSize, onTap: onWhatsApp),
         ],
@@ -346,7 +366,9 @@ class _NameRow extends StatelessWidget {
     }
 
     if (showEditIcon) reserved += gapEdit + editSize;
-    if (showWhatsAppIcon) reserved += gapWhatsApp + whatsAppSize;
+    if (showWhatsAppIcon && onWhatsApp != null) {
+      reserved += gapWhatsApp + whatsAppSize;
+    }
 
     return _CenteredCluster(
       text: name,
@@ -356,10 +378,10 @@ class _NameRow extends StatelessWidget {
       onTap: onTap,
       style: TextStyle(
         color: AppColors.textPrimary,
-        fontSize: 28.h,
+        fontSize: fontSize ?? 28.h,
         fontFamily: AppStyle.fontFamily,
         fontFamilyFallback: AppStyle.fontFamilyFallback,
-        fontWeight: AppStyle.w700,
+        fontWeight: fontWeight,
       ),
     );
   }
@@ -380,11 +402,21 @@ Widget _editIcon(VoidCallback? onTap) {
 }
 
 Widget _whatsAppIcon({required double size, VoidCallback? onTap}) {
-  return Image.asset(
-    AppIcons.iconWhatsapp,
-    width: size,
-    height: size,
-  ).onPress(onTap ?? () {});
+  // Base44: filled WhatsApp glyph in emerald-400, opens wa.me when shared.
+  final icon = ColorFiltered(
+    colorFilter: const ColorFilter.mode(Color(0xFF34D399), BlendMode.srcIn),
+    child: Image.asset(
+      AppIcons.iconWhatsapp,
+      width: size,
+      height: size,
+    ),
+  );
+  if (onTap == null) return icon;
+  return Semantics(
+    button: true,
+    label: AppConstant.whatsApp,
+    child: icon.onPress(onTap),
+  );
 }
 
 class _BioRow extends StatelessWidget {
@@ -458,13 +490,15 @@ class _ContactLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final raw = value?.trim() ?? '';
-    final hasValue = raw.isNotEmpty;
-    final display = hasValue ? raw : emptyLabel;
+    // Always normalize through the single app-wide phone format.
+    final formatted = PhoneCountryField.formatDisplay(value);
+    final hasValue = formatted.isNotEmpty;
+    final display = hasValue ? formatted : emptyLabel;
 
-    final showIcon = showWhatsAppIcon && hasValue;
+    // Base44: WA glyph beside phone when WhatsApp is shared (h-4).
+    final showIcon = showWhatsAppIcon && onWhatsApp != null;
     final gap = 8.w;
-    const iconSize = 20.0;
+    const iconSize = 16.0;
     return _CenteredCluster(
       text: display,
       onTap: onTap,
@@ -476,11 +510,16 @@ class _ContactLine extends StatelessWidget {
             ]
           : null,
       style: TextStyle(
+        // Base44: text-base font-semibold tabular-nums tracking-tight text-white
         color: hasValue ? AppColors.textPrimary : AppColors.textDisabled,
-        fontSize: 16.h,
+        fontSize: 16,
         fontFamily: AppStyle.fontFamily,
         fontFamilyFallback: AppStyle.fontFamilyFallback,
         fontWeight: hasValue ? AppStyle.w600 : AppStyle.w500,
+        letterSpacing: hasValue ? -0.4 : 0,
+        fontFeatures: hasValue
+            ? const [FontFeature.tabularFigures()]
+            : null,
       ),
     );
   }

@@ -28,6 +28,7 @@ import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/app_error_state.dart';
 import 'package:fumble/view/widgets/feedback/app_loader.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
+import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/profile/profile_card.dart';
@@ -371,8 +372,10 @@ class _HalfFumbleDetailScreenState
                 ? _location.text.trim()
                 : AppConstant.enterFumbleLocation;
             final hasWhatsApp = half.whatsApp.trim().isNotEmpty;
-            final phone =
+            final phoneRaw =
                 half.phone.trim().isNotEmpty ? half.phone.trim() : null;
+            final phoneDisplay = PhoneCountryField.formatDisplay(phoneRaw);
+            final phone = phoneDisplay.isEmpty ? null : phoneDisplay;
             final aiImageUrl = _previewAiImageUrl ?? half.aiImageUrl;
             final busy = _saving || _generatingImage;
 
@@ -413,11 +416,13 @@ class _HalfFumbleDetailScreenState
                           showWhatsAppIcon: hasWhatsApp,
                           emptyPhoneLabel: 'No phone number',
                           topSpacing: 0,
-                          onCall: () => ConnectionDetailActions.call(phone),
-                          onText: () => ConnectionDetailActions.text(phone),
-                          onWhatsApp: () => ConnectionDetailActions.whatsApp(
-                            hasWhatsApp ? half.whatsApp.trim() : null,
-                          ),
+                          onCall: () => ConnectionDetailActions.call(phoneRaw),
+                          onText: () => ConnectionDetailActions.text(phoneRaw),
+                          onWhatsApp: hasWhatsApp
+                              ? () => ConnectionDetailActions.whatsApp(
+                                    half.whatsApp.trim(),
+                                  )
+                              : null,
                         ),
                         if (half.status.canResend) ...[
                           16.height,

@@ -78,8 +78,9 @@ class MyFumbleIdentityCard extends StatelessWidget {
                 8.width,
                 phoneDisplay.toText(
                   fontSize: 16,
-                  fontWeight: AppStyle.w500,
+                  fontWeight: AppStyle.w600,
                   color: AppColors.textPrimary,
+                  letterSpacing: -0.4,
                 ),
               ],
             ),

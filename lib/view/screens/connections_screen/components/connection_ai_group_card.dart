@@ -1,21 +1,20 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/screens/connections_screen/components/ai_image_generating_overlay.dart';
-import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_record_memory.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
-import 'package:fumble/view/widgets/extention/widget_extension.dart';
 import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
 
 enum ConnectionAiTab { record, generation, video }
 
-/// Tabbed AI Group card — Record Memory / AI Generation / AI Video Memory.
+/// Tabbed AI card — Record Memory / AI Image Memory / AI Video Memory (Base44).
 class ConnectionAiGroupCard extends StatelessWidget {
   const ConnectionAiGroupCard({
     super.key,
@@ -38,6 +37,8 @@ class ConnectionAiGroupCard extends StatelessWidget {
     this.onLockImageTap,
     this.onRegenerateVideoTap,
     this.onEditTap,
+    this.onSaveMemoryTap,
+    this.canSaveMemory = false,
   });
 
   final ConnectionAiTab tab;
@@ -49,7 +50,7 @@ class ConnectionAiGroupCard extends StatelessWidget {
   final String? aiImageUrl;
   final String? aiVideoUrl;
 
-  /// When false (Half Fumble detail), only Record Memory + AI Generation.
+  /// When false (Half Fumble detail), only Record Memory + AI Image Memory.
   final bool showVideoTab;
   final bool isGeneratingImage;
   final bool isGeneratingVideo;
@@ -61,6 +62,8 @@ class ConnectionAiGroupCard extends StatelessWidget {
   final VoidCallback? onLockImageTap;
   final VoidCallback? onRegenerateVideoTap;
   final VoidCallback? onEditTap;
+  final VoidCallback? onSaveMemoryTap;
+  final bool canSaveMemory;
 
   List<ConnectionAiTab> get _tabs => showVideoTab
       ? ConnectionAiTab.values
@@ -70,60 +73,64 @@ class ConnectionAiGroupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final activeTab = _tabs.contains(tab) ? tab : ConnectionAiTab.record;
 
+    // Base44: rounded-2xl border border-[#C59435]/20 bg-card
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border, width: 1.2),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.20),
+        ),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 14, 10, 0),
+          // Base44: grid border-b border-white/10 grid-cols-3
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: AppColors.textPrimary.withValues(alpha: 0.10),
+                ),
+              ),
+            ),
             child: Row(
               children: [
-                for (var i = 0; i < _tabs.length; i++) ...[
-                  if (i > 0) 4.width,
+                for (final entry in _tabs)
                   Expanded(
                     child: _AiTabChip(
-                      label: switch (_tabs[i]) {
-                        ConnectionAiTab.record => AppConstant.recordMemoryTab,
-                        ConnectionAiTab.generation =>
-                          AppConstant.aiGenerationTab,
-                        ConnectionAiTab.video => AppConstant.aiVideoMemoryTab,
+                      label: switch (entry) {
+                        // Base44 wraps each tab title onto two lines.
+                        ConnectionAiTab.record => 'RECORD\nMEMORY',
+                        ConnectionAiTab.generation => 'AI IMAGE\nMEMORY',
+                        ConnectionAiTab.video => 'AI VIDEO\nMEMORY',
                       },
-                      selected: activeTab == _tabs[i],
-                      onTap: () => onTabChanged(_tabs[i]),
+                      selected: activeTab == entry,
+                      onTap: () => onTabChanged(entry),
                     ),
                   ),
-                ],
               ],
             ),
           ),
-          12.height,
-          const Divider(height: 1, thickness: 1, color: AppColors.navDivider),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            padding: const EdgeInsets.all(16),
             child: switch (activeTab) {
               ConnectionAiTab.record => _RecordMemoryPanel(
                 noteController: noteController,
                 enabled: noteEnabled,
                 isListening: isListening,
                 onRecordTap: onRecordTap,
+                onSaveTap: onSaveMemoryTap,
+                canSave: canSaveMemory,
               ),
               ConnectionAiTab.generation => _AiGenerationPanel(
                 noteController: noteController,
-                promptController: promptController,
                 imageUrl: aiImageUrl,
                 isGenerating: isGeneratingImage,
                 isLocking: isLockingImage,
-                canLock: canLockImage,
-                imageLocked: imageLocked,
                 onGenerateTap: onGenerateTap,
-                onLockTap: onLockImageTap,
-                onEditTap: onEditTap,
               ),
               ConnectionAiTab.video => _AiVideoPanel(
                 noteController: noteController,
@@ -131,7 +138,6 @@ class ConnectionAiGroupCard extends StatelessWidget {
                 videoUrl: aiVideoUrl,
                 isGenerating: isGeneratingVideo,
                 onRegenerateTap: onRegenerateVideoTap,
-                onEditTap: onEditTap,
               ),
             },
           ),
@@ -154,27 +160,37 @@ class _AiTabChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Base44: text-[10px] font-bold uppercase leading-tight tracking-[.08em]
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
         child: Column(
           children: [
-            label.toText(
-              color: selected ? AppColors.primary : AppColors.textSecondary,
-              fontSize: 10,
-              fontWeight: AppStyle.w600,
-              letterSpacing: 0.4,
-              textAlign: TextAlign.center,
-              maxLine: 2,
+            SizedBox(
+              height: 26,
+              child: Center(
+                child: label.toText(
+                  color: selected
+                      ? AppColors.primaryMuted
+                      : AppColors.textDisabled,
+                  fontSize: 10,
+                  fontWeight: AppStyle.w700,
+                  letterSpacing: 0.8,
+                  textAlign: TextAlign.center,
+                  maxLine: 2,
+                  lineHeight: 1.25,
+                ),
+              ),
             ),
             8.height,
-            Container(
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
               height: 2,
+              width: double.infinity,
               decoration: BoxDecoration(
-                color: selected ? AppColors.primary : AppColors.clear,
-                borderRadius: BorderRadius.circular(2),
+                color: selected ? AppColors.primaryMuted : AppColors.clear,
+                borderRadius: BorderRadius.circular(999),
               ),
             ),
           ],
@@ -190,126 +206,264 @@ class _RecordMemoryPanel extends StatelessWidget {
     required this.enabled,
     required this.isListening,
     this.onRecordTap,
+    this.onSaveTap,
+    this.canSave = false,
   });
 
   final TextEditingController noteController;
   final bool enabled;
   final bool isListening;
   final VoidCallback? onRecordTap;
+  final VoidCallback? onSaveTap;
+  final bool canSave;
+
+  int _wordCount(String value) {
+    return value
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .length;
+  }
+
+  bool _hasAny(String text, List<String> needles) {
+    final lower = text.toLowerCase();
+    return needles.any(lower.contains);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 1.2),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppConstant.sayItLikeThis.toText(
-                color: AppColors.primary,
-                fontSize: 11,
-                fontWeight: AppStyle.w600,
-                letterSpacing: 1.2,
-              ),
-              12.height,
-              for (var i = 0; i < AppConstant.memoryPrompts.length; i++) ...[
-                if (i > 0) 8.height,
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    '${i + 1}'.toText(
-                      color: AppColors.primary,
-                      fontSize: 13,
-                      fontWeight: AppStyle.w700,
-                    ),
-                    8.width,
-                    Expanded(
-                      child: AppConstant.memoryPrompts[i].toText(
-                        color: AppColors.textSecondary,
-                        fontSize: 13,
-                        fontWeight: AppStyle.w400,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-        14.height,
-        FumblePreviewRecordMemory(isListening: isListening, onTap: onRecordTap),
-        14.height,
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 1.2),
-          ),
-          child: TextField(
-            controller: noteController,
-            enabled: enabled,
-            maxLines: 5,
-            minLines: 3,
-            cursorColor: AppColors.primary,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.4,
-              color: AppColors.textPrimary,
-              fontFamily: AppStyle.fontFamily,
-              fontFamilyFallback: AppStyle.fontFamilyFallback,
-            ),
-            decoration: InputDecoration(
-              isDense: false,
-              filled: false,
-              hintText: AppConstant.typeMemoryHint,
-              hintStyle: TextStyle(
-                fontSize: 14,
-                height: 1.4,
-                color: AppColors.textDisabled,
-                fontFamily: AppStyle.fontFamily,
-                fontFamilyFallback: AppStyle.fontFamilyFallback,
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-              border: InputBorder.none,
-            ),
-          ),
-        ),
-        12.height,
-        Row(
+    return AnimatedBuilder(
+      animation: noteController,
+      builder: (context, _) {
+        final text = noteController.text;
+        final words = _wordCount(text);
+        final placeDone = words >= 2;
+        final insideDone = _hasAny(text, const [
+          'inside',
+          'outside',
+          'indoor',
+          'outdoor',
+          'indoors',
+          'outdoors',
+        ]);
+        final firstDone = _hasAny(text, const [
+          'first time',
+          'first meet',
+          'met before',
+          'already met',
+          'known',
+          'know each',
+        ]);
+        final occasionDone = _hasAny(text, const [
+          'party',
+          'event',
+          'wedding',
+          'conference',
+          'dinner',
+          'lunch',
+          'coffee',
+          'christmas',
+          'birthday',
+          'occasion',
+        ]);
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: AppConstant.savedPermanentlyWithFumble.toText(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                fontWeight: AppStyle.w400,
+            // Base44: rounded-xl border border-[#D9A52A]/25 bg-black/40 p-3
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.background.withValues(alpha: 0.40),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.primaryMuted.withValues(alpha: 0.25),
+                ),
               ),
-            ),
-            8.width,
-            AppConstant.aiMemoryLabel.toText(
-              color: AppColors.primary,
-              fontSize: 11,
-              fontWeight: AppStyle.w600,
-              letterSpacing: 1.1,
-            ),
-            6.width,
-            const Icon(
-              AppIcons.autoAwesome,
-              size: 14,
-              color: AppColors.primary,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppConstant.typeItOrSayItInOneGo.toText(
+                    color: AppColors.primaryMuted,
+                    fontSize: 10,
+                    fontWeight: AppStyle.w700,
+                    letterSpacing: 1.6,
+                  ),
+                  4.height,
+                  AppConstant.fumbledMemoryHint.toText(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                    fontWeight: AppStyle.w400,
+                    lineHeight: 1.45,
+                  ),
+                  8.height,
+                  _MemoryChecklistRow(
+                    label: AppConstant.memoryChecklistPlace,
+                    done: placeDone,
+                  ),
+                  6.height,
+                  _MemoryChecklistRow(
+                    label: AppConstant.memoryChecklistInsideOutside,
+                    done: insideDone,
+                  ),
+                  6.height,
+                  _MemoryChecklistRow(
+                    label: AppConstant.memoryChecklistFirstTime,
+                    done: firstDone,
+                  ),
+                  6.height,
+                  _MemoryChecklistRow(
+                    label: AppConstant.memoryChecklistOccasion,
+                    done: occasionDone,
+                  ),
+                  8.height,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.background.withValues(alpha: 0.40),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.20),
+                            ),
+                          ),
+                          child: TextField(
+                            controller: noteController,
+                            enabled: enabled,
+                            maxLines: 5,
+                            minLines: 4,
+                            cursorColor: AppColors.primary,
+                            inputFormatters: [
+                              _MaxWordsFormatter(
+                                AppConstant.fumbledMemoryMaxWords,
+                              ),
+                            ],
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.4,
+                              color: AppColors.textPrimary,
+                              fontFamily: AppStyle.fontFamily,
+                              fontFamilyFallback: AppStyle.fontFamilyFallback,
+                            ),
+                            decoration: InputDecoration(
+                              isDense: false,
+                              filled: false,
+                              hintText: AppConstant.typeMemoryHint,
+                              hintStyle: TextStyle(
+                                fontSize: 13,
+                                height: 1.4,
+                                color: AppColors.textDisabled,
+                                fontFamily: AppStyle.fontFamily,
+                                fontFamilyFallback:
+                                    AppStyle.fontFamilyFallback,
+                              ),
+                              contentPadding: const EdgeInsets.all(12),
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      8.width,
+                      Material(
+                        color: AppColors.clear,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          onTap: enabled ? onRecordTap : null,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isListening
+                                    ? AppColors.primaryMuted
+                                    : AppColors.primary.withValues(
+                                        alpha: 0.40,
+                                      ),
+                              ),
+                            ),
+                            child: Icon(
+                              isListening ? Icons.mic : AppIcons.mic,
+                              size: 20,
+                              color: AppColors.primaryMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  4.height,
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: AppConstant.fumbledMemoryWordCount(words).toText(
+                      color: AppColors.textSecondary.withValues(alpha: 0.70),
+                      fontSize: 10,
+                      fontWeight: AppStyle.w500,
+                    ),
+                  ),
+                  8.height,
+                  _FullWidthOutlineButton(
+                    label: AppConstant.saveTheMemory,
+                    icon: AppIcons.autoAwesome,
+                    onTap: canSave ? onSaveTap : null,
+                  ),
+                ],
+              ),
             ),
           ],
-        ),
-      ],
+        );
+      },
+    );
+  }
+}
+
+class _MemoryChecklistRow extends StatelessWidget {
+  const _MemoryChecklistRow({required this.label, required this.done});
+
+  final String label;
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = done
+        ? const Color(0xFF10B981).withValues(alpha: 0.60)
+        : AppColors.primaryMuted.withValues(alpha: 0.40);
+    final bg = done
+        ? const Color(0xFF10B981).withValues(alpha: 0.10)
+        : AppColors.clear;
+    final check = done
+        ? const Color(0xFF34D399)
+        : AppColors.textPrimary.withValues(alpha: 0.20);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.check_rounded, size: 12, color: check),
+          6.width,
+          Expanded(
+            child: label.toText(
+              color: AppColors.textPrimary,
+              fontSize: 10,
+              fontWeight: AppStyle.w600,
+              letterSpacing: 0.6,
+              maxLine: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -317,93 +471,36 @@ class _RecordMemoryPanel extends StatelessWidget {
 class _AiGenerationPanel extends StatelessWidget {
   const _AiGenerationPanel({
     required this.noteController,
-    required this.promptController,
     this.imageUrl,
     this.isGenerating = false,
     this.isLocking = false,
-    this.canLock = false,
-    this.imageLocked = false,
     this.onGenerateTap,
-    this.onLockTap,
-    this.onEditTap,
   });
 
   final TextEditingController noteController;
-  final TextEditingController promptController;
   final String? imageUrl;
   final bool isGenerating;
   final bool isLocking;
-  final bool canLock;
-  final bool imageLocked;
   final VoidCallback? onGenerateTap;
-  final VoidCallback? onLockTap;
-  final VoidCallback? onEditTap;
 
   @override
   Widget build(BuildContext context) {
     final memory = noteController.text.trim();
-    final quote = memory.isEmpty ? AppConstant.typeMemoryHint : '“$memory”';
     final busy = isGenerating || isLocking;
+    final hasImage = imageUrl?.trim().isNotEmpty ?? false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 1.2),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: AppConstant.paintedFromYourMemory.toText(
-                      color: AppColors.primary,
-                      fontSize: 11,
-                      fontWeight: AppStyle.w600,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  AppConstant.editLabel
-                      .toText(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: AppStyle.w600,
-                        letterSpacing: 1,
-                      )
-                      .onPress(busy ? () {} : (onEditTap ?? () {})),
-                ],
-              ),
-              12.height,
-              quote.toText(
-                color: AppColors.textPrimary,
-                fontSize: 14,
-                fontWeight: AppStyle.w400,
-                fontStyle: FontStyle.italic,
-                maxLine: 8,
-              ),
-              10.height,
-              AppConstant.pictureKeepsMoment.toText(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                fontWeight: AppStyle.w400,
-                maxLine: 3,
-              ),
-            ],
-          ),
-        ),
-        14.height,
+        _YourMemoryCard(memory: memory),
+        12.height,
         Stack(
           alignment: Alignment.center,
           children: [
             _AiMediaFrame(
               imageUrl: imageUrl,
-              onTap: (imageUrl?.trim().isNotEmpty ?? false) && !busy
+              aspectRatio: 16 / 10,
+              onTap: hasImage && !busy
                   ? () => showAiImageFullView(
                         context: context,
                         imageUrl: imageUrl!,
@@ -413,61 +510,17 @@ class _AiGenerationPanel extends StatelessWidget {
             if (isGenerating)
               Positioned.fill(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   child: const AiImageGeneratingOverlay(),
                 ),
               ),
           ],
         ),
-        14.height,
-        AppConstant.addToIt.toText(
-          color: AppColors.primary,
-          fontSize: 11,
-          fontWeight: AppStyle.w600,
-          letterSpacing: 1.2,
-        ),
-        8.height,
-        Container(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 1.2),
-          ),
-          child: TextField(
-            controller: promptController,
-            enabled: !busy,
-            maxLines: 3,
-            minLines: 2,
-            cursorColor: AppColors.primary,
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.textPrimary,
-              fontFamily: AppStyle.fontFamily,
-              fontFamilyFallback: AppStyle.fontFamilyFallback,
-            ),
-            decoration: InputDecoration(
-              isDense: false,
-              filled: false,
-              hintText: AppConstant.addToItHint,
-              hintStyle: TextStyle(
-                fontSize: 13,
-                color: AppColors.textDisabled,
-                fontFamily: AppStyle.fontFamily,
-                fontFamilyFallback: AppStyle.fontFamilyFallback,
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-              border: InputBorder.none,
-            ),
-          ),
-        ),
-        16.height,
-        _OutlinedAiButton(
+        12.height,
+        _FullWidthOutlineButton(
           label: isGenerating
               ? AppConstant.generating
-              : ((imageUrl?.trim().isNotEmpty ?? false)
-                  ? AppConstant.regenerate
-                  : AppConstant.generate),
+              : AppConstant.generateImageMemory,
           icon: AppIcons.autoAwesome,
           onTap: busy ? null : onGenerateTap,
         ),
@@ -483,7 +536,6 @@ class _AiVideoPanel extends StatelessWidget {
     this.videoUrl,
     this.isGenerating = false,
     this.onRegenerateTap,
-    this.onEditTap,
   });
 
   final TextEditingController noteController;
@@ -491,83 +543,42 @@ class _AiVideoPanel extends StatelessWidget {
   final String? videoUrl;
   final bool isGenerating;
   final VoidCallback? onRegenerateTap;
-  final VoidCallback? onEditTap;
 
   @override
   Widget build(BuildContext context) {
     final memory = noteController.text.trim();
-    final quote = memory.isEmpty ? AppConstant.typeMemoryHint : '“$memory”';
     final hasVideo = videoUrl?.trim().isNotEmpty ?? false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 1.2),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: AppConstant.filmedFromYourMemory.toText(
-                      color: AppColors.primary,
-                      fontSize: 11,
-                      fontWeight: AppStyle.w600,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  AppConstant.editLabel
-                      .toText(
-                        color: isGenerating
-                            ? AppColors.textDisabled
-                            : AppColors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: AppStyle.w600,
-                        letterSpacing: 1,
-                      )
-                      .onPress(isGenerating ? () {} : (onEditTap ?? () {})),
-                ],
-              ),
-              12.height,
-              quote.toText(
-                color: AppColors.textPrimary,
-                fontSize: 14,
-                fontWeight: AppStyle.w400,
-                fontStyle: FontStyle.italic,
-                maxLine: 8,
-              ),
-              10.height,
-              AppConstant.videoPlaysMoment.toText(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                fontWeight: AppStyle.w400,
-                maxLine: 3,
-              ),
-            ],
-          ),
-        ),
-        14.height,
+        _YourMemoryCard(memory: memory),
+        12.height,
         Stack(
           children: [
-            AiTestVideoPlayer(
-              key: ValueKey(
-                videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty',
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.primaryMuted.withValues(alpha: 0.20),
+                ),
               ),
-              url: videoUrl,
-              posterImageUrl: imageUrl,
-              aspectRatio: 16 / 9,
+              clipBehavior: Clip.antiAlias,
+              child: AiTestVideoPlayer(
+                key: ValueKey(
+                  videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty',
+                ),
+                url: videoUrl,
+                posterImageUrl: imageUrl,
+                aspectRatio: 16 / 10,
+                borderRadius: BorderRadius.circular(11),
+                showBorder: false,
+              ),
             ),
             if (isGenerating)
               Positioned.fill(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   child: AiImageGeneratingOverlay(
                     messages: AppConstant.aiVideoGeneratingMessages,
                     icon: AppIcons.videocam,
@@ -576,13 +587,13 @@ class _AiVideoPanel extends StatelessWidget {
               ),
           ],
         ),
-        20.height,
-        _OutlinedAiButton(
+        12.height,
+        _FullWidthOutlineButton(
           label: isGenerating
               ? AppConstant.generating
               : (hasVideo
                   ? AppConstant.regenerateVideo
-                  : AppConstant.generateVideoMemory),
+                  : AppConstant.generateVideo),
           icon: AppIcons.videocam,
           onTap: isGenerating ? null : onRegenerateTap,
         ),
@@ -591,16 +602,55 @@ class _AiVideoPanel extends StatelessWidget {
   }
 }
 
+class _YourMemoryCard extends StatelessWidget {
+  const _YourMemoryCard({required this.memory});
+
+  final String memory;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = memory.isEmpty ? AppConstant.typeMemoryHint : memory;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.background.withValues(alpha: 0.40),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.primaryMuted.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppConstant.yourMemory.toText(
+            color: AppColors.primaryMuted,
+            fontSize: 10,
+            fontWeight: AppStyle.w700,
+            letterSpacing: 1.6,
+          ),
+          4.height,
+          body.toText(
+            color: AppColors.textSecondary,
+            fontSize: 14,
+            fontWeight: AppStyle.w400,
+            lineHeight: 1.45,
+            maxLine: 8,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AiMediaFrame extends StatelessWidget {
   const _AiMediaFrame({
     this.imageUrl,
-    this.aspectRatio = 16 / 9,
+    this.aspectRatio = 16 / 10,
     this.onTap,
   });
 
   final String? imageUrl;
-
-  /// Matches Fal generation output (`aspect_ratio: "16:9"`).
   final double aspectRatio;
   final VoidCallback? onTap;
 
@@ -643,16 +693,18 @@ class _AiMediaFrame extends StatelessWidget {
       color: AppColors.clear,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Ink(
           width: double.infinity,
           decoration: BoxDecoration(
             color: AppColors.surfaceElevated,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 1.2),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.primaryMuted.withValues(alpha: 0.20),
+            ),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(11),
             child: AspectRatio(
               aspectRatio: aspectRatio,
               child: media,
@@ -664,8 +716,8 @@ class _AiMediaFrame extends StatelessWidget {
   }
 }
 
-class _OutlinedAiButton extends StatelessWidget {
-  const _OutlinedAiButton({
+class _FullWidthOutlineButton extends StatelessWidget {
+  const _FullWidthOutlineButton({
     required this.label,
     required this.icon,
     this.onTap,
@@ -679,36 +731,62 @@ class _OutlinedAiButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onTap != null;
     final color = enabled
-        ? AppColors.primary
-        : AppColors.primary.withValues(alpha: 0.45);
-    return Center(
-      child: Material(
-        color: AppColors.clear,
+        ? AppColors.primaryMuted
+        : AppColors.primaryMuted.withValues(alpha: 0.40);
+    return Material(
+      color: AppColors.clear,
+      borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(AppStyle.radiusPill),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppStyle.radiusPill),
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: 22.w, vertical: 12.h),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppStyle.radiusPill),
-              border: Border.all(color: color, width: 1.2),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+            border: Border.all(
+              color: color.withValues(alpha: enabled ? 0.50 : 0.30),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 18, color: color),
-                8.width,
-                label.toText(
-                  color: color,
-                  fontSize: 14,
-                  fontWeight: AppStyle.w600,
-                ),
-              ],
-            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: color),
+              8.width,
+              label.toText(
+                color: color,
+                fontSize: 11,
+                fontWeight: AppStyle.w700,
+                letterSpacing: 1.2,
+              ),
+            ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MaxWordsFormatter extends TextInputFormatter {
+  _MaxWordsFormatter(this.maxWords);
+
+  final int maxWords;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final words = newValue.text
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.length <= maxWords) return newValue;
+    final limited = words.take(maxWords).join(' ');
+    return TextEditingValue(
+      text: limited,
+      selection: TextSelection.collapsed(offset: limited.length),
     );
   }
 }

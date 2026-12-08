@@ -146,7 +146,7 @@ class HalfFumbleTile extends StatelessWidget {
                         fontSize: 14,
                         fontWeight: AppStyle.w600,
                         color: AppColors.textPrimary,
-                        letterSpacing: -0.2,
+                        letterSpacing: -0.4,
                         maxLine: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

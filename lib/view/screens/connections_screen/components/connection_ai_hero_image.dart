@@ -8,18 +8,18 @@ import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 
-/// Landscape AI Memory hero (16:9) — matches Fal generation aspect ratio.
+/// Landscape AI Memory hero — Base44 uses aspect-[16/10] + rounded-3xl gold border.
 class ConnectionAiHeroImage extends StatelessWidget {
   const ConnectionAiHeroImage({
     super.key,
     this.imageUrl,
-    this.aspectRatio = 16 / 9,
+    this.aspectRatio = 16 / 10,
     this.onTap,
   });
 
   final String? imageUrl;
 
-  /// Fal generates 16:9 cinematic frames by default.
+  /// Base44 contact detail hero is `aspect-[16/10]`.
   final double aspectRatio;
   final VoidCallback? onTap;
 
@@ -47,16 +47,18 @@ class ConnectionAiHeroImage extends StatelessWidget {
       color: AppColors.clear,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(24),
         child: Ink(
           width: double.infinity,
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border, width: 1.2),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: AppColors.primaryMuted.withValues(alpha: 0.20),
+            ),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14.5),
+            borderRadius: BorderRadius.circular(23),
             child: AspectRatio(
               aspectRatio: aspectRatio,
               child: child,

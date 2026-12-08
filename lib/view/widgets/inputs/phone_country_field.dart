@@ -74,7 +74,10 @@ class PhoneCountryField extends StatefulWidget {
     return '$code$digits';
   }
 
-  /// Base44 display format — e.g. `+1 240-343-5678`.
+  /// Single app-wide phone display format (Base44).
+  ///
+  /// Always: `+{dial} {national}` with NANP as `+1 202-555-0143`.
+  /// Safe to call on raw E.164 or an already-formatted value.
   static String formatDisplay(String? stored) {
     final raw = stored?.trim() ?? '';
     if (raw.isEmpty) return '';
