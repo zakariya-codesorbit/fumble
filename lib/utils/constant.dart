@@ -192,7 +192,11 @@ abstract final class AppConstant {
   static const String aiComingSoon = 'AI generation is coming soon.';
   static const String aiImageGenerateNeedMemory =
       'Record a memory before generating an AI image.';
+  static const String halfFumbleAiNeedProfilePhoto =
+      'Add your profile photo before generating a Half Fumble AI image.';
   static const String aiImageLockedToast = 'AI Image Memory locked for this Fumble.';
+  static const String halfFumbleAiImageLockedToast =
+      'AI Image Memory saved for this Half Fumble.';
   static const String aiImageProviderNoCredit =
       'AI image generation is temporarily unavailable. Our image provider has no credit left — please try again later.';
   static const String aiVideoGenerateNeedMemory =

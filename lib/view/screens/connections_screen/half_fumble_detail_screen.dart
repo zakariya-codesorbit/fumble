@@ -8,6 +8,7 @@ import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/half_fumble.dart';
 import 'package:fumble/data/repositories/half_fumble_repository.dart';
+import 'package:fumble/services/ai/ai_image_memory_service.dart';
 import 'package:fumble/services/half_fumble/half_fumble_invite_share.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
@@ -20,7 +21,6 @@ import 'package:fumble/view/screens/connections_screen/components/connection_det
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_actions.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_moment_card.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
-import 'package:fumble/view/screens/my_fumble_screen/components/profile_actions.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/buttons/primary_button.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
@@ -29,6 +29,7 @@ import 'package:fumble/view/widgets/feedback/app_error_state.dart';
 import 'package:fumble/view/widgets/feedback/app_loader.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
+import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/profile/profile_card.dart';
 
 class HalfFumbleDetailScreen extends ConsumerStatefulWidget {
@@ -59,6 +60,8 @@ class _HalfFumbleDetailScreenState
   DateTime? _editedMoment;
   var _listening = false;
   var _aiTab = ConnectionAiTab.record;
+  var _generatingImage = false;
+  String? _previewAiImageUrl;
 
   @override
   void initState() {
@@ -182,7 +185,77 @@ class _HalfFumbleDetailScreenState
     }
   }
 
-  void _aiComingSoon() => showAppToast(AppConstant.aiComingSoon);
+  Future<void> _generateAiImage(HalfFumble half) async {
+    if (_generatingImage || _saving) return;
+    final memory = _note.text.trim();
+    if (memory.length < 8) {
+      showAppToast(AppConstant.aiImageGenerateNeedMemory, isError: true);
+      setState(() => _aiTab = ConnectionAiTab.record);
+      return;
+    }
+
+    final uid = ref.read(authServiceProvider).currentUser?.uid;
+    if (uid == null) return;
+
+    // Persist memory/location first — server reads personalNote from Firestore.
+    final noteDirty = memory != (half.personalNote?.trim() ?? '');
+    final savedPlace = half.meetingLocation?.trim() ?? '';
+    final currentPlace = _location.text.trim();
+    final placeDirty = currentPlace != savedPlace &&
+        currentPlace != AppConstant.enterFumbleLocation;
+    if (noteDirty || placeDirty) {
+      try {
+        await ref.read(halfFumbleRepositoryProvider).updateDetails(
+              ownerUid: uid,
+              halfFumbleId: half.id,
+              personalNote: _note.text,
+              meetingLocation: _location.text,
+              name: _name.text,
+              meetingDate: _editedMoment,
+              invitationId: half.invitationId,
+            );
+      } on HalfFumbleException catch (e) {
+        if (!mounted) return;
+        showAppToast(e.message, isError: true);
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        showAppToast(AppConstant.somethingWrong, isError: true);
+        return;
+      }
+    }
+
+    setState(() {
+      _generatingImage = true;
+      _aiTab = ConnectionAiTab.generation;
+    });
+    try {
+      final result = await ref
+          .read(halfFumbleAiImageServiceProvider)
+          .generate(halfFumbleId: half.id);
+      if (!mounted) return;
+      final imageUrl = result.imageUrl?.trim() ?? '';
+      setState(() {
+        _previewAiImageUrl = imageUrl.isEmpty ? null : imageUrl;
+        _generatingImage = false;
+      });
+      showAppToast(AppConstant.halfFumbleAiImageLockedToast);
+      ref.invalidate(currentUserProfileProvider);
+      ref.invalidate(halfFumblesProvider);
+      if (imageUrl.isNotEmpty && mounted) {
+        await showAiImageFullView(context: context, imageUrl: imageUrl);
+      }
+    } on AiImageMemoryException catch (e) {
+      if (!mounted) return;
+      setState(() => _generatingImage = false);
+      showAppToast(e.message, isError: true);
+    } catch (e, st) {
+      debugPrint('[HalfFumbleAiImage] unexpected: $e\n$st');
+      if (!mounted) return;
+      setState(() => _generatingImage = false);
+      showAppToast(AppConstant.somethingWrong, isError: true);
+    }
+  }
 
   Future<void> _editMoment(DateTime current) async {
     final date = await showDatePicker(
@@ -241,12 +314,9 @@ class _HalfFumbleDetailScreenState
           title: AppConstant.brand,
           brandTitle: true,
           showBack: true,
-          onBack: (_saving || _sendingInvite) ? null : pop,
+          onBack: (_saving || _sendingInvite || _generatingImage) ? null : pop,
           actions: [
-            AiCoinsBadge(
-              count: aiCoins,
-              onTap: ProfileActions.showAiImageComingSoon,
-            ),
+            AiCoinsBadge(count: aiCoins),
           ],
         ),
         body: halfAsync.when(
@@ -301,6 +371,8 @@ class _HalfFumbleDetailScreenState
             final hasWhatsApp = half.whatsApp.trim().isNotEmpty;
             final phone =
                 half.phone.trim().isNotEmpty ? half.phone.trim() : null;
+            final aiImageUrl = _previewAiImageUrl ?? half.aiImageUrl;
+            final busy = _saving || _generatingImage;
 
             return Column(
               children: [
@@ -310,7 +382,15 @@ class _HalfFumbleDetailScreenState
                     child: Column(
                       children: [
                         8.height,
-                        ConnectionAiHeroImage(onTap: _aiComingSoon),
+                        ConnectionAiHeroImage(
+                          imageUrl: aiImageUrl,
+                          onTap: (aiImageUrl?.trim().isNotEmpty ?? false)
+                              ? () => showAiImageFullView(
+                                    context: context,
+                                    imageUrl: aiImageUrl!,
+                                  )
+                              : null,
+                        ),
                         16.height,
                         ProfileCardHeader(
                           name: shownName,
@@ -320,10 +400,10 @@ class _HalfFumbleDetailScreenState
                           phone: phone,
                           hideBioWhenEmpty: true,
                           showEmail: false,
-                          showNameEditIcon: !_saving,
+                          showNameEditIcon: !busy,
                           editingName: _editingName,
                           nameController: _name,
-                          onNameTap: _saving
+                          onNameTap: busy
                               ? null
                               : () => setState(() => _editingName = true),
                           onNameTapOutside: () =>
@@ -341,7 +421,7 @@ class _HalfFumbleDetailScreenState
                           16.height,
                           _SendFumbleInviteButton(
                             isLoading: _sendingInvite,
-                            onPressed: _saving
+                            onPressed: busy
                                 ? null
                                 : () => _sendInvite(half),
                           ),
@@ -350,7 +430,7 @@ class _HalfFumbleDetailScreenState
                         if (_editingLocation)
                           _LocationEditor(
                             controller: _location,
-                            enabled: !_saving,
+                            enabled: !busy,
                             onDone: () =>
                                 setState(() => _editingLocation = false),
                           )
@@ -361,8 +441,8 @@ class _HalfFumbleDetailScreenState
                             locationLabel: locationLabel,
                             locationPlaceholder: !hasLocation,
                             onDateTap:
-                                _saving ? null : () => _editMoment(moment),
-                            onLocationTap: _saving
+                                busy ? null : () => _editMoment(moment),
+                            onLocationTap: busy
                                 ? null
                                 : () =>
                                     setState(() => _editingLocation = true),
@@ -374,10 +454,15 @@ class _HalfFumbleDetailScreenState
                           noteController: _note,
                           promptController: _aiPrompt,
                           isListening: _listening,
-                          noteEnabled: !_saving && !_listening,
+                          noteEnabled: !busy && !_listening,
+                          aiImageUrl: aiImageUrl,
                           showVideoTab: false,
-                          onRecordTap: _saving ? null : _toggleVoiceMemory,
-                          onGenerateTap: _aiComingSoon,
+                          isGeneratingImage: _generatingImage,
+                          imageLocked: half.hasLockedAiImage ||
+                              (_previewAiImageUrl?.trim().isNotEmpty ?? false),
+                          onRecordTap: busy ? null : _toggleVoiceMemory,
+                          onGenerateTap:
+                              busy ? null : () => _generateAiImage(half),
                           onEditTap: () =>
                               setState(() => _aiTab = ConnectionAiTab.record),
                         ),
@@ -391,7 +476,7 @@ class _HalfFumbleDetailScreenState
                     padding: EdgeInsets.fromLTRB(24, 8, 24, 24.h),
                     child: PrimaryButton(
                       buttonName: AppConstant.done,
-                      onPressed: _saving ? null : () => _onSave(half),
+                      onPressed: busy ? null : () => _onSave(half),
                       isLoading: _saving,
                     ),
                   ),

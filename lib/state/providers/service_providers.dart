@@ -23,6 +23,7 @@ import '../../services/offline/offline_fumble_queue.dart';
 import '../../services/speech/voice_memory_service.dart';
 import '../../services/ai/ai_image_memory_service.dart';
 import '../../services/ai/ai_video_memory_service.dart';
+import '../../services/ai/half_fumble_ai_image_service.dart';
 import '../../services/storage/profile_photo_service.dart';
 
 final aiImageMemoryServiceProvider = Provider<AiImageMemoryService>((ref) {
@@ -31,6 +32,12 @@ final aiImageMemoryServiceProvider = Provider<AiImageMemoryService>((ref) {
 
 final aiVideoMemoryServiceProvider = Provider<AiVideoMemoryService>((ref) {
   return AiVideoMemoryService();
+});
+
+final halfFumbleAiImageServiceProvider = Provider<HalfFumbleAiImageService>((
+  ref,
+) {
+  return HalfFumbleAiImageService();
 });
 
 final voiceMemoryServiceProvider = Provider<VoiceMemoryService>((ref) {

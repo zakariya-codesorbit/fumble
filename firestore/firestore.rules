@@ -146,7 +146,15 @@ service cloud.firestore {
         // Owner can list/query their own half-fumbles (incl. by email).
         allow get, list, create, delete: if isOwner(userId);
 
-        allow update: if isOwner(userId);
+        // Owner updates details but cannot write AI lock fields (Admin only).
+        allow update: if isOwner(userId)
+          && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny([
+                'aiImageUrl',
+                'aiImageStoragePath',
+                'aiImageGenerationId',
+                'aiImageLockedAt'
+              ]);
 
         // Invitee may finalize conversion onto the inviter's half-fumble doc.
         allow update: if isSignedIn()
@@ -154,7 +162,20 @@ service cloud.firestore {
           && request.resource.data.connectedUserId == request.auth.uid
           && request.resource.data.status == 'fumbled'
           && resource.data.normalizedEmail == authEmail()
-          && !isBlockedEitherWay(userId, request.auth.uid);
+          && !isBlockedEitherWay(userId, request.auth.uid)
+          && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny([
+                'aiImageUrl',
+                'aiImageStoragePath',
+                'aiImageGenerationId',
+                'aiImageLockedAt'
+              ]);
+
+        // AI image generation jobs — owner read only; writes via Admin SDK.
+        match /aiImageGenerations/{generationId} {
+          allow read: if isOwner(userId);
+          allow write: if false;
+        }
       }
 
       // Block list — owner manages; blocked party may get their own entry.

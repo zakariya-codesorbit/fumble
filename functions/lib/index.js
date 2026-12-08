@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
+exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.generateHalfFumbleAiImageMemory = exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
 const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const v2_1 = require("firebase-functions/v2");
@@ -47,6 +47,8 @@ Object.defineProperty(exports, "getAiImageGenerationStatus", { enumerable: true,
 var aiVideoMemory_1 = require("./aiVideoMemory");
 Object.defineProperty(exports, "generateAiVideoMemory", { enumerable: true, get: function () { return aiVideoMemory_1.generateAiVideoMemory; } });
 Object.defineProperty(exports, "getAiVideoGenerationStatus", { enumerable: true, get: function () { return aiVideoMemory_1.getAiVideoGenerationStatus; } });
+var aiHalfFumbleImageMemory_1 = require("./aiHalfFumbleImageMemory");
+Object.defineProperty(exports, "generateHalfFumbleAiImageMemory", { enumerable: true, get: function () { return aiHalfFumbleImageMemory_1.generateHalfFumbleAiImageMemory; } });
 const db = admin.firestore();
 function requireAuth(request) {
     if (!request.auth?.uid) {

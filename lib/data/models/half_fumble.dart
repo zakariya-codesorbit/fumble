@@ -54,6 +54,10 @@ class HalfFumble {
     this.personalNote,
     this.invitationId,
     this.connectedUserId,
+    this.aiImageUrl,
+    this.aiImageStoragePath,
+    this.aiImageGenerationId,
+    this.aiImageLockedAt,
     required this.status,
     required this.createdAt,
     required this.updatedAt,
@@ -73,10 +77,20 @@ class HalfFumble {
   final String? personalNote;
   final String? invitationId;
   final String? connectedUserId;
+
+  /// Locked Half Fumble AI Image Memory URL (server-written only).
+  final String? aiImageUrl;
+  final String? aiImageStoragePath;
+  final String? aiImageGenerationId;
+  final DateTime? aiImageLockedAt;
+
   final HalfFumbleStatus status;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? expiresAt;
+
+  bool get hasLockedAiImage =>
+      aiImageUrl != null && aiImageUrl!.trim().isNotEmpty;
 
   String get firstName {
     final parts = name.trim().split(RegExp(r'\s+'));
@@ -104,6 +118,10 @@ class HalfFumble {
       personalNote: (data['personalNote'] as String?)?.trim(),
       invitationId: data['invitationId'] as String?,
       connectedUserId: data['connectedUserId'] as String?,
+      aiImageUrl: _blankToNull(data['aiImageUrl'] as String?),
+      aiImageStoragePath: _blankToNull(data['aiImageStoragePath'] as String?),
+      aiImageGenerationId: _blankToNull(data['aiImageGenerationId'] as String?),
+      aiImageLockedAt: asDateTime(data['aiImageLockedAt']),
       status: HalfFumbleStatusX.fromFirestore(data['status'] as String?),
       createdAt: asDateTime(data['createdAt']) ?? DateTime.now(),
       updatedAt: asDateTime(data['updatedAt']) ?? DateTime.now(),
@@ -146,11 +164,16 @@ class HalfFumble {
     String? personalNote,
     String? invitationId,
     String? connectedUserId,
+    String? aiImageUrl,
+    String? aiImageStoragePath,
+    String? aiImageGenerationId,
+    DateTime? aiImageLockedAt,
     HalfFumbleStatus? status,
     DateTime? updatedAt,
     DateTime? expiresAt,
     bool clearPhoto = false,
     bool clearMeetingDate = false,
+    bool clearAiImageUrl = false,
   }) {
     return HalfFumble(
       id: id,
@@ -166,6 +189,10 @@ class HalfFumble {
       personalNote: personalNote ?? this.personalNote,
       invitationId: invitationId ?? this.invitationId,
       connectedUserId: connectedUserId ?? this.connectedUserId,
+      aiImageUrl: clearAiImageUrl ? null : (aiImageUrl ?? this.aiImageUrl),
+      aiImageStoragePath: aiImageStoragePath ?? this.aiImageStoragePath,
+      aiImageGenerationId: aiImageGenerationId ?? this.aiImageGenerationId,
+      aiImageLockedAt: aiImageLockedAt ?? this.aiImageLockedAt,
       status: status ?? this.status,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -177,6 +204,12 @@ class HalfFumble {
     if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
     return null;
+  }
+
+  static String? _blankToNull(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed;
   }
 
   static String normalizeEmail(String email) => email.trim().toLowerCase();

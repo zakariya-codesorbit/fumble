@@ -442,6 +442,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
                               ),
                             _HalfRow(:final half) => HalfFumbleTile(
                               halfFumble: half,
+                              aiImageUrl: half.aiImageUrl,
                               onTap: () => ConnectionActions.openHalfFumbleDetail(
                                 half.id,
                               ),
