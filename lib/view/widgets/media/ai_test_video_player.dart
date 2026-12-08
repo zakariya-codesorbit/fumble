@@ -7,6 +7,7 @@ import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
+import 'package:fumble/view/widgets/media/video_player_actions.dart';
 
 /// AI Video Memory player. Only plays a real generated video URL when present.
 class AiTestVideoPlayer extends StatefulWidget {
@@ -20,6 +21,7 @@ class AiTestVideoPlayer extends StatefulWidget {
     this.borderRadius,
     this.showBorder = true,
     this.onMoreTap,
+    this.showMoreOptions = true,
   });
 
   final String? url;
@@ -33,7 +35,11 @@ class AiTestVideoPlayer extends StatefulWidget {
   final Color? backgroundColor;
   final BorderRadius? borderRadius;
   final bool showBorder;
+
+  /// Optional override for the ⋮ menu. When null, built-in Download /
+  /// Playback speed / PiP actions are used.
   final VoidCallback? onMoreTap;
+  final bool showMoreOptions;
 
   @override
   State<AiTestVideoPlayer> createState() => _AiTestVideoPlayerState();
@@ -118,6 +124,19 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
     controller.setVolume(muted ? 1 : 0);
   }
 
+  Future<void> _handleMoreTap() async {
+    if (widget.onMoreTap != null) {
+      widget.onMoreTap!();
+      return;
+    }
+    if (!_hasUrl) return;
+    await VideoPlayerActions.showOptions(
+      context: context,
+      controller: _controller,
+      videoUrl: _url,
+    );
+  }
+
   Future<void> _openFullscreen() async {
     final controller = _controller;
     if (!_ready || controller == null) return;
@@ -128,8 +147,10 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
         barrierColor: AppColors.background,
         pageBuilder: (_, _, _) => _AiFullscreenVideoPage(
           controller: controller,
+          videoUrl: _url,
           posterImageUrl: widget.posterImageUrl,
           onMoreTap: widget.onMoreTap,
+          showMoreOptions: widget.showMoreOptions,
         ),
         transitionsBuilder: (_, animation, _, child) {
           return FadeTransition(opacity: animation, child: child);
@@ -141,6 +162,8 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
 
   @override
   Widget build(BuildContext context) {
+    final moreTap =
+        _hasUrl && widget.showMoreOptions ? _handleMoreTap : null;
     return AspectRatio(
       aspectRatio: widget.aspectRatio,
       child: _VideoSurface(
@@ -156,7 +179,7 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
         onPlayTap: _hasUrl ? _togglePlay : null,
         onMuteTap: _hasUrl ? _toggleMute : null,
         onFullscreenTap: _hasUrl ? _openFullscreen : null,
-        onMoreTap: _hasUrl ? widget.onMoreTap : null,
+        onMoreTap: moreTap,
         fullscreenIcon: Icons.fullscreen_rounded,
       ),
     );
@@ -166,13 +189,17 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
 class _AiFullscreenVideoPage extends StatefulWidget {
   const _AiFullscreenVideoPage({
     required this.controller,
+    required this.videoUrl,
     this.posterImageUrl,
     this.onMoreTap,
+    this.showMoreOptions = true,
   });
 
   final VideoPlayerController controller;
+  final String videoUrl;
   final String? posterImageUrl;
   final VoidCallback? onMoreTap;
+  final bool showMoreOptions;
 
   @override
   State<_AiFullscreenVideoPage> createState() => _AiFullscreenVideoPageState();
@@ -212,6 +239,18 @@ class _AiFullscreenVideoPageState extends State<_AiFullscreenVideoPage> {
     widget.controller.setVolume(muted ? 1 : 0);
   }
 
+  Future<void> _handleMoreTap() async {
+    if (widget.onMoreTap != null) {
+      widget.onMoreTap!();
+      return;
+    }
+    await VideoPlayerActions.showOptions(
+      context: context,
+      controller: widget.controller,
+      videoUrl: widget.videoUrl,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = widget.controller.value;
@@ -219,6 +258,7 @@ class _AiFullscreenVideoPageState extends State<_AiFullscreenVideoPage> {
     final videoAspect = size.width > 0 && size.height > 0
         ? size.width / size.height
         : 9 / 16;
+    final moreTap = widget.showMoreOptions ? _handleMoreTap : null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -242,7 +282,7 @@ class _AiFullscreenVideoPageState extends State<_AiFullscreenVideoPage> {
                   onPlayTap: _togglePlay,
                   onMuteTap: _toggleMute,
                   onFullscreenTap: () => Navigator.of(context).pop(),
-                  onMoreTap: widget.onMoreTap,
+                  onMoreTap: moreTap,
                   fullscreenIcon: Icons.fullscreen_exit_rounded,
                 ),
               ),

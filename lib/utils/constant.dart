@@ -301,6 +301,23 @@ abstract final class AppConstant {
   static const String wait2PlaybackSpeed = 'Playback speed';
   static const String wait2PictureInPicture = 'Picture-in-Picture';
   static const String wait2ComingSoon = 'Coming soon.';
+  static const String wait2Downloading = 'Downloading video…';
+  static const String wait2DownloadPreparing = 'Starting…';
+  static String wait2DownloadPercent(int percent) => '$percent%';
+  static String wait2DownloadBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  static const String wait2DownloadShareText = 'Saved from Fumble';
+  static const String wait2DownloadFailed = 'Couldn’t download this video.';
+  static const String wait2SpeedNormal = 'Normal';
+  static String wait2SpeedSet(String speed) => 'Playback speed set to $speed';
+  static const String wait2PipStarted = 'Picture-in-Picture started';
+  static const String wait2PipFailed = 'Couldn’t start Picture-in-Picture.';
   static String wait2WordCount(int count) => '$count/$wait2MaxWords words';
   static const String fumblePlaygroundComingSoon =
       'Fumble Playground is coming soon.';

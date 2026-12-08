@@ -6,7 +6,6 @@ import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
-import 'package:fumble/view/widgets/dialogs/app_bottom_sheet.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
@@ -129,44 +128,6 @@ class _Wait2FumbleTabState extends State<Wait2FumbleTab> {
 
   void _comingSoon() => showAppToast(AppConstant.aiComingSoon);
 
-  Future<void> _showVideoOptions() {
-    return showAppBottomSheet<void>(
-      context: context,
-      title: AppConstant.wait2VideoOptions,
-      builder: (sheetContext) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _VideoOptionRow(
-              icon: Icons.download_rounded,
-              label: AppConstant.wait2Download,
-              onTap: () {
-                Navigator.of(sheetContext).maybePop();
-                showAppToast(AppConstant.wait2ComingSoon);
-              },
-            ),
-            _VideoOptionRow(
-              icon: Icons.slow_motion_video_rounded,
-              label: AppConstant.wait2PlaybackSpeed,
-              onTap: () {
-                Navigator.of(sheetContext).maybePop();
-                showAppToast(AppConstant.wait2ComingSoon);
-              },
-            ),
-            _VideoOptionRow(
-              icon: Icons.picture_in_picture_alt_rounded,
-              label: AppConstant.wait2PictureInPicture,
-              onTap: () {
-                Navigator.of(sheetContext).maybePop();
-                showAppToast(AppConstant.wait2ComingSoon);
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   int get _wordCount {
     final parts = _prompt.text
         .trim()
@@ -223,50 +184,10 @@ class _Wait2FumbleTabState extends State<Wait2FumbleTab> {
             onPageChanged: (index) => setState(() => _sampleIndex = index),
             onPrevious: () => _goToVideo(_sampleIndex - 1),
             onNext: () => _goToVideo(_sampleIndex + 1),
-            onMoreTap: _showVideoOptions,
           ),
         ] else
           _PresetVideosCard(onPresetTap: (_) => _comingSoon()),
       ],
-    );
-  }
-}
-
-class _VideoOptionRow extends StatelessWidget {
-  const _VideoOptionRow({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.clear,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-          child: Row(
-            children: [
-              Icon(icon, color: AppColors.textPrimary, size: 22),
-              14.width,
-              Expanded(
-                child: label.toText(
-                  color: AppColors.textPrimary,
-                  fontSize: 15,
-                  fontWeight: AppStyle.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -677,7 +598,6 @@ class _Wait2PreviewCard extends StatelessWidget {
     required this.onPageChanged,
     required this.onPrevious,
     required this.onNext,
-    required this.onMoreTap,
   });
 
   final List<String> videoUrls;
@@ -686,7 +606,6 @@ class _Wait2PreviewCard extends StatelessWidget {
   final ValueChanged<int> onPageChanged;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
-  final VoidCallback onMoreTap;
 
   @override
   Widget build(BuildContext context) {
@@ -733,7 +652,6 @@ class _Wait2PreviewCard extends StatelessWidget {
                                   backgroundColor: AppColors.background,
                                   borderRadius: BorderRadius.zero,
                                   showBorder: false,
-                                  onMoreTap: onMoreTap,
                                 );
                               },
                             ),
