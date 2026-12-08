@@ -10,6 +10,7 @@ import 'package:fumble/data/models/half_fumble.dart';
 import 'package:fumble/data/repositories/half_fumble_repository.dart';
 import 'package:fumble/services/ai/ai_image_memory_service.dart';
 import 'package:fumble/services/half_fumble/half_fumble_invite_share.dart';
+import 'package:fumble/services/location/fumble_location_service.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
@@ -22,7 +23,6 @@ import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_acti
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_moment_card.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
-import 'package:fumble/view/widgets/buttons/primary_button.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/app_error_state.dart';
@@ -61,8 +61,11 @@ class _HalfFumbleDetailScreenState
   DateTime? _editedMoment;
   var _listening = false;
   var _aiTab = ConnectionAiTab.record;
+  var _memorySubject = ConnectionAiMemorySubject.includeYourself;
   var _generatingImage = false;
   String? _previewAiImageUrl;
+  FumbleLocation? _mapLocation;
+  String? _mapQueryResolvedFor;
 
   @override
   void initState() {
@@ -112,6 +115,28 @@ class _HalfFumbleDetailScreenState
     } finally {
       _seedingControllers = false;
     }
+    _resolveMapForCurrentLocation();
+  }
+
+  void _resolveMapForCurrentLocation() {
+    final place = _location.text.trim();
+    if (place.isEmpty || place == AppConstant.enterFumbleLocation) {
+      if (_mapLocation != null || _mapQueryResolvedFor != null) {
+        _mapQueryResolvedFor = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() => _mapLocation = null);
+        });
+      }
+      return;
+    }
+    if (_mapQueryResolvedFor == place) return;
+    _mapQueryResolvedFor = place;
+    unawaited(() async {
+      final loc = await FumbleLocationService.fromAddress(place);
+      if (!mounted || _location.text.trim() != place) return;
+      setState(() => _mapLocation = loc);
+    }());
   }
 
   Future<void> _toggleVoiceMemory() async {
@@ -233,9 +258,13 @@ class _HalfFumbleDetailScreenState
       _aiTab = ConnectionAiTab.generation;
     });
     try {
+      final mode =
+          _memorySubject == ConnectionAiMemorySubject.locationOnly
+              ? 'scene'
+              : 'self';
       final result = await ref
           .read(halfFumbleAiImageServiceProvider)
-          .generate(halfFumbleId: half.id);
+          .generate(halfFumbleId: half.id, mode: mode);
       if (!mounted) return;
       final imageUrl = result.imageUrl?.trim() ?? '';
       setState(() {
@@ -371,123 +400,130 @@ class _HalfFumbleDetailScreenState
             final locationLabel = hasLocation
                 ? _location.text.trim()
                 : AppConstant.enterFumbleLocation;
-            final hasWhatsApp = half.whatsApp.trim().isNotEmpty;
+            final whatsAppRaw = half.whatsApp.trim().isNotEmpty
+                ? half.whatsApp.trim()
+                : half.phone.trim();
+            final hasWhatsApp = whatsAppRaw.isNotEmpty;
             final phoneRaw =
                 half.phone.trim().isNotEmpty ? half.phone.trim() : null;
             final phoneDisplay = PhoneCountryField.formatDisplay(phoneRaw);
             final phone = phoneDisplay.isEmpty ? null : phoneDisplay;
             final aiImageUrl = _previewAiImageUrl ?? half.aiImageUrl;
             final busy = _saving || _generatingImage;
+            final canGenerateImage = _note.text.trim().isNotEmpty ||
+                (hasLocation &&
+                    _location.text.trim() != AppConstant.enterFumbleLocation);
 
-            return Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Column(
-                      children: [
-                        8.height,
-                        ConnectionAiHeroImage(
-                          imageUrl: aiImageUrl,
-                          onTap: (aiImageUrl?.trim().isNotEmpty ?? false)
-                              ? () => showAiImageFullView(
-                                    context: context,
-                                    imageUrl: aiImageUrl!,
-                                  )
-                              : null,
-                        ),
-                        16.height,
-                        ProfileCardHeader(
-                          name: shownName,
-                          eyebrow: statusLabel,
-                          photoUrl: half.photoUrl,
-                          bio: null,
-                          phone: phone,
-                          hideBioWhenEmpty: true,
-                          showEmail: false,
-                          showNameEditIcon: !busy,
-                          editingName: _editingName,
-                          nameController: _name,
-                          onNameTap: busy
-                              ? null
-                              : () => setState(() => _editingName = true),
-                          onNameTapOutside: () =>
-                              setState(() => _editingName = false),
-                          showWhatsAppIcon: hasWhatsApp,
-                          emptyPhoneLabel: 'No phone number',
-                          topSpacing: 0,
-                          onCall: () => ConnectionDetailActions.call(phoneRaw),
-                          onText: () => ConnectionDetailActions.text(phoneRaw),
-                          onWhatsApp: hasWhatsApp
-                              ? () => ConnectionDetailActions.whatsApp(
-                                    half.whatsApp.trim(),
-                                  )
-                              : null,
-                        ),
-                        if (half.status.canResend) ...[
-                          16.height,
-                          _SendFumbleInviteButton(
-                            isLoading: _sendingInvite,
-                            onPressed: busy
-                                ? null
-                                : () => _sendInvite(half),
-                          ),
-                        ],
-                        24.height,
-                        if (_editingLocation)
-                          _LocationEditor(
-                            controller: _location,
-                            enabled: !busy,
-                            onDone: () =>
-                                setState(() => _editingLocation = false),
-                          )
-                        else
-                          FumblePreviewMomentCard(
-                            dateLabel: dateLabel,
-                            timeLabel: timeLabel,
-                            locationLabel: locationLabel,
-                            locationPlaceholder: !hasLocation,
-                            onDateTap:
-                                busy ? null : () => _editMoment(moment),
-                            onLocationTap: busy
-                                ? null
-                                : () =>
-                                    setState(() => _editingLocation = true),
-                          ),
-                        16.height,
-                        ConnectionAiGroupCard(
-                          tab: _aiTab,
-                          onTabChanged: (tab) => setState(() => _aiTab = tab),
-                          noteController: _note,
-                          promptController: _aiPrompt,
-                          isListening: _listening,
-                          noteEnabled: !busy && !_listening,
-                          aiImageUrl: aiImageUrl,
-                          showVideoTab: false,
-                          isGeneratingImage: _generatingImage,
-                          imageLocked: half.hasLockedAiImage ||
-                              (_previewAiImageUrl?.trim().isNotEmpty ?? false),
-                          onRecordTap: busy ? null : _toggleVoiceMemory,
-                          onGenerateTap:
-                              busy ? null : () => _generateAiImage(half),
-                          onEditTap: () =>
-                              setState(() => _aiTab = ConnectionAiTab.record),
-                        ),
-                        40.height,
-                      ],
-                    ),
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                children: [
+                  8.height,
+                  ConnectionAiHeroImage(
+                    imageUrl: aiImageUrl,
+                    onTap: (aiImageUrl?.trim().isNotEmpty ?? false)
+                        ? () => showAiImageFullView(
+                              context: context,
+                              imageUrl: aiImageUrl!,
+                            )
+                        : () => setState(
+                              () => _aiTab = ConnectionAiTab.generation,
+                            ),
                   ),
-                ),
-                if (dirty)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(24, 8, 24, 24.h),
-                    child: PrimaryButton(
-                      buttonName: AppConstant.done,
-                      onPressed: busy ? null : () => _onSave(half),
-                      isLoading: _saving,
-                    ),
+                  16.height,
+                  ProfileCardHeader(
+                    name: shownName,
+                    eyebrow: statusLabel,
+                    // Base44: text-xs tracking-[.2em], h-24 avatar, text-3xl font-black
+                    eyebrowFontSize: 12,
+                    eyebrowLetterSpacing: 2.4,
+                    avatarSize: 96,
+                    nameFontSize: 30,
+                    nameFontWeight: AppStyle.w900,
+                    photoUrl: half.photoUrl,
+                    bio: null,
+                    phone: phone,
+                    hideBioWhenEmpty: true,
+                    showEmail: false,
+                    showNameEditIcon: !busy,
+                    editingName: _editingName,
+                    nameController: _name,
+                    onNameTap: busy
+                        ? null
+                        : () => setState(() => _editingName = true),
+                    onNameTapOutside: () =>
+                        setState(() => _editingName = false),
+                    showWhatsAppIcon: hasWhatsApp,
+                    emptyPhoneLabel: 'No phone number',
+                    topSpacing: 0,
+                    onCall: () => ConnectionDetailActions.call(phoneRaw),
+                    onText: () => ConnectionDetailActions.text(phoneRaw),
+                    onWhatsApp: hasWhatsApp
+                        ? () => ConnectionDetailActions.whatsApp(whatsAppRaw)
+                        : null,
                   ),
-              ],
+                  if (half.status.canResend) ...[
+                    12.height,
+                    _SendFumbleInviteButton(
+                      isLoading: _sendingInvite,
+                      onPressed: busy ? null : () => _sendInvite(half),
+                    ),
+                  ],
+                  24.height,
+                  if (_editingLocation)
+                    _LocationEditor(
+                      controller: _location,
+                      enabled: !busy,
+                      onDone: () {
+                        setState(() => _editingLocation = false);
+                        _resolveMapForCurrentLocation();
+                      },
+                    )
+                  else
+                    FumblePreviewMomentCard(
+                      dateLabel: dateLabel,
+                      timeLabel: timeLabel,
+                      locationLabel: locationLabel,
+                      locationPlaceholder: !hasLocation,
+                      mapLocation: _mapLocation,
+                      mapQuery: hasLocation ? _location.text.trim() : null,
+                      locationEditAsText: true,
+                      showDateEditIcon: false,
+                      onDateTap: busy ? null : () => _editMoment(moment),
+                      onLocationTap: busy
+                          ? null
+                          : () => setState(() => _editingLocation = true),
+                    ),
+                  16.height,
+                  ConnectionAiGroupCard(
+                    tab: _aiTab,
+                    onTabChanged: (tab) => setState(() => _aiTab = tab),
+                    noteController: _note,
+                    promptController: _aiPrompt,
+                    isListening: _listening,
+                    noteEnabled: !busy && !_listening,
+                    aiImageUrl: aiImageUrl,
+                    showVideoTab: false,
+                    showWhosInMemory: true,
+                    memorySubject: _memorySubject,
+                    onMemorySubjectChanged: (subject) =>
+                        setState(() => _memorySubject = subject),
+                    canGenerateImage: canGenerateImage,
+                    isGeneratingImage: _generatingImage,
+                    imageLocked: half.hasLockedAiImage ||
+                        (_previewAiImageUrl?.trim().isNotEmpty ?? false),
+                    canSaveMemory: dirty && !busy,
+                    onSaveMemoryTap:
+                        dirty && !busy ? () => _onSave(half) : null,
+                    onRecordTap: busy ? null : _toggleVoiceMemory,
+                    onGenerateTap:
+                        busy ? null : () => _generateAiImage(half),
+                    onEditTap: () =>
+                        setState(() => _aiTab = ConnectionAiTab.record),
+                  ),
+                  40.height,
+                ],
+              ),
             );
           },
         ),

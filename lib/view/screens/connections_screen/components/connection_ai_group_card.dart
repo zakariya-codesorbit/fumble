@@ -14,6 +14,9 @@ import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
 
 enum ConnectionAiTab { record, generation, video }
 
+/// Base44 Half Fumble AI Image Memory subject toggle.
+enum ConnectionAiMemorySubject { includeYourself, locationOnly }
+
 /// Tabbed AI card — Record Memory / AI Image Memory / AI Video Memory (Base44).
 class ConnectionAiGroupCard extends StatelessWidget {
   const ConnectionAiGroupCard({
@@ -27,6 +30,10 @@ class ConnectionAiGroupCard extends StatelessWidget {
     this.aiImageUrl,
     this.aiVideoUrl,
     this.showVideoTab = true,
+    this.showWhosInMemory = false,
+    this.memorySubject = ConnectionAiMemorySubject.includeYourself,
+    this.onMemorySubjectChanged,
+    this.canGenerateImage = true,
     this.isGeneratingImage = false,
     this.isGeneratingVideo = false,
     this.isLockingImage = false,
@@ -52,6 +59,14 @@ class ConnectionAiGroupCard extends StatelessWidget {
 
   /// When false (Half Fumble detail), only Record Memory + AI Image Memory.
   final bool showVideoTab;
+
+  /// Half Fumble Base44: Include yourself / Location only.
+  final bool showWhosInMemory;
+  final ConnectionAiMemorySubject memorySubject;
+  final ValueChanged<ConnectionAiMemorySubject>? onMemorySubjectChanged;
+
+  /// When false, generate stays disabled and shows "Add where you met first."
+  final bool canGenerateImage;
   final bool isGeneratingImage;
   final bool isGeneratingVideo;
   final bool isLockingImage;
@@ -130,6 +145,10 @@ class ConnectionAiGroupCard extends StatelessWidget {
                 imageUrl: aiImageUrl,
                 isGenerating: isGeneratingImage,
                 isLocking: isLockingImage,
+                showWhosInMemory: showWhosInMemory,
+                memorySubject: memorySubject,
+                onMemorySubjectChanged: onMemorySubjectChanged,
+                canGenerate: canGenerateImage,
                 onGenerateTap: onGenerateTap,
               ),
               ConnectionAiTab.video => _AiVideoPanel(
@@ -430,15 +449,17 @@ class _MemoryChecklistRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Base44: done = emerald; not done = border-white/15 + muted text
     final border = done
         ? const Color(0xFF10B981).withValues(alpha: 0.60)
-        : AppColors.primaryMuted.withValues(alpha: 0.40);
+        : AppColors.textPrimary.withValues(alpha: 0.15);
     final bg = done
         ? const Color(0xFF10B981).withValues(alpha: 0.10)
         : AppColors.clear;
     final check = done
         ? const Color(0xFF34D399)
         : AppColors.textPrimary.withValues(alpha: 0.20);
+    final labelColor = done ? AppColors.textPrimary : AppColors.textSecondary;
 
     return Container(
       width: double.infinity,
@@ -454,7 +475,7 @@ class _MemoryChecklistRow extends StatelessWidget {
           6.width,
           Expanded(
             child: label.toText(
-              color: AppColors.textPrimary,
+              color: labelColor,
               fontSize: 10,
               fontWeight: AppStyle.w600,
               letterSpacing: 0.6,
@@ -474,6 +495,10 @@ class _AiGenerationPanel extends StatelessWidget {
     this.imageUrl,
     this.isGenerating = false,
     this.isLocking = false,
+    this.showWhosInMemory = false,
+    this.memorySubject = ConnectionAiMemorySubject.includeYourself,
+    this.onMemorySubjectChanged,
+    this.canGenerate = true,
     this.onGenerateTap,
   });
 
@@ -481,6 +506,10 @@ class _AiGenerationPanel extends StatelessWidget {
   final String? imageUrl;
   final bool isGenerating;
   final bool isLocking;
+  final bool showWhosInMemory;
+  final ConnectionAiMemorySubject memorySubject;
+  final ValueChanged<ConnectionAiMemorySubject>? onMemorySubjectChanged;
+  final bool canGenerate;
   final VoidCallback? onGenerateTap;
 
   @override
@@ -488,6 +517,10 @@ class _AiGenerationPanel extends StatelessWidget {
     final memory = noteController.text.trim();
     final busy = isGenerating || isLocking;
     final hasImage = imageUrl?.trim().isNotEmpty ?? false;
+    final generateLabel =
+        memorySubject == ConnectionAiMemorySubject.locationOnly
+            ? AppConstant.generateLocationMemory
+            : AppConstant.generateImageMemory;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -516,15 +549,110 @@ class _AiGenerationPanel extends StatelessWidget {
               ),
           ],
         ),
+        if (showWhosInMemory) ...[
+          12.height,
+          AppConstant.whosInTheMemory.toText(
+            color: AppColors.textSecondary,
+            fontSize: 10,
+            fontWeight: AppStyle.w700,
+            letterSpacing: 1.2,
+          ),
+          6.height,
+          Row(
+            children: [
+              Expanded(
+                child: _MemorySubjectChip(
+                  label: AppConstant.includeYourself,
+                  selected: memorySubject ==
+                      ConnectionAiMemorySubject.includeYourself,
+                  onTap: busy
+                      ? null
+                      : () => onMemorySubjectChanged?.call(
+                            ConnectionAiMemorySubject.includeYourself,
+                          ),
+                ),
+              ),
+              8.width,
+              Expanded(
+                child: _MemorySubjectChip(
+                  label: AppConstant.locationOnly,
+                  selected: memorySubject ==
+                      ConnectionAiMemorySubject.locationOnly,
+                  onTap: busy
+                      ? null
+                      : () => onMemorySubjectChanged?.call(
+                            ConnectionAiMemorySubject.locationOnly,
+                          ),
+                ),
+              ),
+            ],
+          ),
+        ],
         12.height,
         _FullWidthOutlineButton(
-          label: isGenerating
-              ? AppConstant.generating
-              : AppConstant.generateImageMemory,
+          label: isGenerating ? AppConstant.generating : generateLabel,
           icon: AppIcons.autoAwesome,
-          onTap: busy ? null : onGenerateTap,
+          fontSize: showWhosInMemory ? 14 : 11,
+          onTap: busy || !canGenerate ? null : onGenerateTap,
         ),
+        if (!canGenerate && !busy) ...[
+          8.height,
+          AppConstant.addWhereYouMetFirst.toText(
+            color: AppColors.textSecondary,
+            fontSize: 12,
+            fontWeight: AppStyle.w400,
+            textAlign: TextAlign.center,
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _MemorySubjectChip extends StatelessWidget {
+  const _MemorySubjectChip({
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    // Base44: rounded-xl border; selected gold fill / unselected white/15
+    return Material(
+      color: AppColors.clear,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primaryMuted.withValues(alpha: 0.15)
+                : AppColors.clear,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? AppColors.primaryMuted
+                  : AppColors.textPrimary.withValues(alpha: 0.15),
+            ),
+          ),
+          child: label.toText(
+            color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+            fontSize: 11,
+            fontWeight: AppStyle.w700,
+            letterSpacing: 0.8,
+            textAlign: TextAlign.center,
+            maxLine: 2,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -721,11 +849,13 @@ class _FullWidthOutlineButton extends StatelessWidget {
     required this.label,
     required this.icon,
     this.onTap,
+    this.fontSize = 11,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onTap;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -753,11 +883,16 @@ class _FullWidthOutlineButton extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: color),
               8.width,
-              label.toText(
-                color: color,
-                fontSize: 11,
-                fontWeight: AppStyle.w700,
-                letterSpacing: 1.2,
+              Flexible(
+                child: label.toText(
+                  color: color,
+                  fontSize: fontSize,
+                  fontWeight: AppStyle.w700,
+                  letterSpacing: 1.2,
+                  textAlign: TextAlign.center,
+                  maxLine: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),

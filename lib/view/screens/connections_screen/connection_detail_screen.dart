@@ -564,6 +564,9 @@ class _ConnectionDetailScreenState
                             locationLabel: locationLabel,
                             locationPlaceholder: !hasLocation,
                             mapLocation: connection.fumbleLocation,
+                            mapQuery: hasLocation ? locationLabel : null,
+                            locationEditAsText: true,
+                            showDateEditIcon: false,
                             onDateTap: _saving
                                 ? null
                                 : () => _editMoment(moment),

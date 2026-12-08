@@ -23,6 +23,9 @@ class FumblePreviewMomentCard extends StatelessWidget {
     this.onLocationTap,
     this.onDateTap,
     this.mapLocation,
+    this.mapQuery,
+    this.locationEditAsText = false,
+    this.showDateEditIcon = true,
     this.isLoading = false,
   });
 
@@ -35,6 +38,15 @@ class FumblePreviewMomentCard extends StatelessWidget {
 
   /// When set, shows an OSM map pin under the location row.
   final FumbleLocation? mapLocation;
+
+  /// Address fallback for Open in Maps when [mapLocation] is null (Base44).
+  final String? mapQuery;
+
+  /// Base44 Half/Fumbled moment uses gold "EDIT" text instead of a pencil.
+  final bool locationEditAsText;
+
+  /// When false, date stays tappable but no pencil icon is shown.
+  final bool showDateEditIcon;
   final bool isLoading;
 
   @override
@@ -104,7 +116,7 @@ class FumblePreviewMomentCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          if (onDateTap != null) ...[
+                          if (onDateTap != null && showDateEditIcon) ...[
                             8.width,
                             SvgPicture.asset(
                               AppIcons.iconEdit,
@@ -152,25 +164,74 @@ class FumblePreviewMomentCard extends StatelessWidget {
                 ),
                 if (onLocationTap != null) ...[
                   8.width,
-                  SvgPicture.asset(
-                    AppIcons.iconEdit,
-                    width: 16,
-                    height: 16,
-                    colorFilter: const ColorFilter.mode(
-                      AppColors.textTertiary,
-                      BlendMode.srcIn,
+                  if (locationEditAsText)
+                    AppConstant.editLabel.toText(
+                      color: AppColors.primaryMuted,
+                      fontSize: 11,
+                      fontWeight: AppStyle.w700,
+                      letterSpacing: 0.8,
+                    )
+                  else
+                    SvgPicture.asset(
+                      AppIcons.iconEdit,
+                      width: 16,
+                      height: 16,
+                      colorFilter: const ColorFilter.mode(
+                        AppColors.textTertiary,
+                        BlendMode.srcIn,
+                      ),
                     ),
-                  ),
                 ],
               ],
             ).onPress(onLocationTap ?? () {}),
             if (mapLocation != null) ...[
               10.height,
               FumbleMomentMap(location: mapLocation!),
+            ] else if ((mapQuery?.trim().isNotEmpty ?? false) &&
+                !locationPlaceholder) ...[
+              10.height,
+              _OpenInMapsByQuery(query: mapQuery!.trim()),
             ],
           ],
         ],
       ),
+    );
+  }
+}
+
+class _OpenInMapsByQuery extends StatelessWidget {
+  const _OpenInMapsByQuery({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppStyle.radiusMd),
+        border: Border.all(
+          color: AppColors.textPrimary.withValues(alpha: 0.10),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: AppConstant.openInMaps.toText(
+              color: AppColors.primaryMuted,
+              fontSize: 12,
+              fontWeight: AppStyle.w600,
+            ),
+          ),
+          Icon(
+            Icons.open_in_new,
+            size: 14,
+            color: AppColors.primaryMuted,
+          ),
+        ],
+      )
+          .onPress(() => FumbleMomentMap.openQuery(query))
+          .paddingSymmetric(horizontal: 16, vertical: 10),
     );
   }
 }

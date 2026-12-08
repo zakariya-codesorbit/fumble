@@ -174,7 +174,7 @@ abstract final class AppConstant {
   static const String sayItLikeThis = 'SAY IT LIKE THIS';
   static const String typeItOrSayItInOneGo = 'TYPE IT OR SAY IT IN ONE GO';
   static const String fumbledMemoryHint =
-      'Type or record it. Three things are needed: the name of the place, whether you were inside or outside, and whether it was your first time or you had met before.';
+      'Type or record it. Two things are needed: the name of the place and whether you were inside or outside. Everything else is a detail.';
   static const String memoryChecklistPlace = 'NAME OF THE PLACE';
   static const String memoryChecklistInsideOutside = 'INSIDE OR OUTSIDE';
   static const String memoryChecklistFirstTime = 'FIRST TIME OR MET BEFORE';
@@ -184,6 +184,11 @@ abstract final class AppConstant {
       '$count/$fumbledMemoryMaxWords words';
   static const String saveTheMemory = 'SAVE THE MEMORY';
   static const String yourMemory = 'YOUR MEMORY';
+  static const String whosInTheMemory = "WHO'S IN THE MEMORY";
+  static const String includeYourself = 'INCLUDE YOURSELF';
+  static const String locationOnly = 'LOCATION ONLY';
+  static const String generateLocationMemory = 'GENERATE LOCATION MEMORY';
+  static const String addWhereYouMetFirst = 'Add where you met first.';
   static const String aiMemoryLabel = 'AI MEMORY';
   static const String paintedFromYourMemory = 'PAINTED FROM YOUR MEMORY';
   static const String filmedFromYourMemory = 'FILMED FROM YOUR MEMORY';

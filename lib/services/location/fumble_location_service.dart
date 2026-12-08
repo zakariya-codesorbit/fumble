@@ -159,6 +159,26 @@ abstract final class FumbleLocationService {
     return currentLocation();
   }
 
+  /// Forward-geocodes a place label to coordinates. Null when offline
+  /// or the platform geocoder has no result.
+  static Future<FumbleLocation?> fromAddress(String address) async {
+    final query = address.trim();
+    if (query.isEmpty || query == AppConstant.enterFumbleLocation) {
+      return null;
+    }
+    try {
+      final marks = await Geocoding().locationFromAddress(query);
+      if (marks.isEmpty) return null;
+      final first = marks.first;
+      return FumbleLocation(
+        latitude: first.latitude,
+        longitude: first.longitude,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Reverse-geocodes coordinates to a street/city label. Null when offline
   /// or the platform geocoder has no result.
   static Future<String?> placeLabel(FumbleLocation location) async {

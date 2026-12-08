@@ -16,9 +16,11 @@ class HalfFumbleAiImageService {
 
   Future<AiImageGenerationResult> generate({
     required String halfFumbleId,
+    /// Base44: `self` (include yourself) or `scene` (location only).
+    String mode = 'self',
   }) async {
     debugPrint(
-      '[HalfFumbleAiImage] generate start halfFumbleId=$halfFumbleId',
+      '[HalfFumbleAiImage] generate start halfFumbleId=$halfFumbleId mode=$mode',
     );
     try {
       final callable = _functions.httpsCallable(
@@ -27,6 +29,7 @@ class HalfFumbleAiImageService {
       );
       final result = await callable.call(<String, dynamic>{
         'halfFumbleId': halfFumbleId,
+        'mode': mode,
       });
       final data = Map<String, dynamic>.from(result.data as Map);
       debugPrint('[HalfFumbleAiImage] generate success data=$data');
