@@ -557,45 +557,47 @@ class _SendFumbleInviteButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Base44: mt-3 inline-flex gap-2 rounded-full bg-[#D9A52A]
+    // px-6 py-2.5 text-sm font-bold uppercase tracking-[.1em] text-black
     final enabled = onPressed != null && !isLoading;
+    const labelColor = Color(0xFF000000);
     return Center(
-      child: ElevatedButton(
-        onPressed: enabled ? onPressed : null,
-        style: ElevatedButton.styleFrom(
-          elevation: 0,
-          minimumSize: Size(0, 48.h),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: EdgeInsets.symmetric(horizontal: 22.w, vertical: 12.h),
-          backgroundColor: AppColors.primary,
-          disabledBackgroundColor: AppColors.surfaceElevated,
-          foregroundColor: AppColors.onPrimary,
-          disabledForegroundColor: AppColors.textDisabled,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+      child: Material(
+        color: enabled ? AppColors.primaryMuted : AppColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+        child: InkWell(
+          onTap: enabled ? onPressed : null,
+          borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+            child: isLoading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: labelColor,
+                    ),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        AppIcons.send,
+                        size: 16,
+                        color: enabled ? labelColor : AppColors.textDisabled,
+                      ),
+                      8.width,
+                      AppConstant.sendFumbleInvite.toText(
+                        color: enabled ? labelColor : AppColors.textDisabled,
+                        fontSize: 14,
+                        fontWeight: AppStyle.w700,
+                        letterSpacing: 1.4,
+                      ),
+                    ],
+                  ),
           ),
         ),
-        child: isLoading
-            ? SizedBox(
-                width: 22.h,
-                height: 22.h,
-                child: const CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.onPrimary,
-                ),
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(AppIcons.send, size: 18),
-                  10.width,
-                  AppConstant.sendFumbleInvite.toText(
-                    color: AppColors.onPrimary,
-                    fontSize: 14,
-                    fontWeight: AppStyle.w700,
-                    letterSpacing: 0.8,
-                  ),
-                ],
-              ),
       ),
     );
   }

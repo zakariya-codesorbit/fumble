@@ -551,11 +551,14 @@ class _AiGenerationPanel extends StatelessWidget {
         ),
         if (showWhosInMemory) ...[
           12.height,
+          // Base44: text-[10px] font-bold uppercase tracking-[.12em]
+          // text-muted-foreground, centered in the panel
           AppConstant.whosInTheMemory.toText(
             color: AppColors.textSecondary,
             fontSize: 10,
             fontWeight: AppStyle.w700,
             letterSpacing: 1.2,
+            textAlign: TextAlign.center,
           ),
           6.height,
           Row(
