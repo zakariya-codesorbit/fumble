@@ -294,6 +294,9 @@ abstract final class AppConstant {
   static const String addSomeone = 'Add Someone';
   static const String addSomeoneSubtitle =
       'Invite someone who is not on Fumble yet. Send them an invite, when they join and verify, you will connect from Half Fumble.';
+  static const String importPhoneContacts = 'Import phone contacts';
+  static const String importPhoneContactsSubtitle =
+      'Bring in numbers from your phone so they land in Half Fumble.';
   static const String sendInvitation = 'Send Invitation';
   static const String halfFumbleCta = 'Fumble';
   static const String resendInvitation = 'Resend Invitation';
@@ -564,6 +567,8 @@ abstract final class AppConstant {
   static const String contactsPermissionTitle = 'Contacts access needed';
   static const String contactsPermissionDesc =
       'Fumble needs Contacts permission to save someone you just Fumbled. Open Settings and allow Contacts for Fumble.';
+  static const String importContactsPermissionDesc =
+      'Fumble needs Contacts permission to import a phone contact into Half Fumble. Open Settings and allow Contacts for Fumble.';
   static const String addToContactsFailed =
       'Could not save this contact. Please try again.';
   static const String connectionCreated = 'Connection created';

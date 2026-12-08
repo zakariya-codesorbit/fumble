@@ -30,50 +30,66 @@ class IncomingInvitationTile extends StatelessWidget {
   final bool isBusy;
   final String? aiImageUrl;
 
+  String _quotedNote(String note) {
+    final trimmed = note.trim();
+    if (trimmed.isEmpty) return '';
+    if ((trimmed.startsWith('“') && trimmed.endsWith('”')) ||
+        (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+      return trimmed;
+    }
+    return '“$trimmed”';
+  }
+
   @override
   Widget build(BuildContext context) {
     final moment = invitation.meetingDate ?? invitation.createdAt;
     final date = DateFormat('d MMMM yyyy').format(moment);
-    final time = DateFormat('HH:mm').format(moment);
-    final place = invitation.meetingLocation?.trim();
-    final placeLabel =
-        (place != null && place.isNotEmpty) ? place : AppConstant.fumbleLocationNotSet;
+    final time = DateFormat('H:mm').format(moment);
+    final place = invitation.meetingLocation?.trim() ?? '';
     final firstName = invitation.inviterName.trim().split(RegExp(r'\s+')).first;
-    final status =
-        AppConstant.wantToFumbleYou(firstName.isEmpty ? invitation.inviterName : firstName)
-            .toUpperCase();
+    final status = AppConstant
+        .wantToFumbleYou(
+          firstName.isEmpty ? invitation.inviterName : firstName,
+        )
+        .toUpperCase();
     final note = invitation.personalNote?.trim() ?? '';
 
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.20),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ConnectionAiMemoryBanner(imageUrl: aiImageUrl),
+          ConnectionAiMemoryBanner(
+            imageUrl: aiImageUrl,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(23),
+            ),
+          ),
           Material(
-            color: Colors.transparent,
+            color: AppColors.clear,
             child: InkWell(
               onTap: isBusy ? null : onTap,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         ProfileAvatar(
                           photoUrl: invitation.inviterPhotoUrl,
                           name: invitation.inviterName,
-                          size: 45.w,
+                          size: 44,
                         ),
-                        10.width,
+                        12.width,
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,35 +131,37 @@ class IncomingInvitationTile extends StatelessWidget {
                         ),
                       ],
                     ),
-                    10.height,
-                    Row(
-                      children: [
-                        const Icon(
-                          AppIcons.location,
-                          size: 14,
-                          color: AppColors.primary,
-                        ),
-                        6.width,
-                        Expanded(
-                          child: placeLabel.toText(
-                            fontSize: 12,
-                            fontWeight: AppStyle.w500,
-                            color: AppColors.textTertiary,
-                            maxLine: 1,
-                            overflow: TextOverflow.ellipsis,
+                    if (place.isNotEmpty) ...[
+                      12.height,
+                      Row(
+                        children: [
+                          const Icon(
+                            AppIcons.location,
+                            size: 14,
+                            color: AppColors.primaryMuted,
                           ),
-                        ),
-                      ],
-                    ),
+                          6.width,
+                          Expanded(
+                            child: place.toText(
+                              fontSize: 12,
+                              fontWeight: AppStyle.w500,
+                              color: AppColors.textSecondary,
+                              maxLine: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (note.isNotEmpty) ...[
-                      10.height,
-                      note.toText(
-                        fontSize: 13,
+                      8.height,
+                      _quotedNote(note).toText(
+                        fontSize: 14,
                         fontWeight: AppStyle.w400,
-                        color: AppColors.textPrimary,
+                        color: AppColors.textPrimary.withValues(alpha: 0.90),
                         maxLine: 3,
                         overflow: TextOverflow.ellipsis,
-                        lineHeight: 1.35,
+                        lineHeight: 1.45,
                       ),
                     ],
                   ],
@@ -152,7 +170,7 @@ class IncomingInvitationTile extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             child: Row(
               children: [
                 Expanded(
@@ -162,7 +180,9 @@ class IncomingInvitationTile extends StatelessWidget {
                       foregroundColor: AppColors.primary,
                       disabledForegroundColor:
                           AppColors.primary.withValues(alpha: 0.4),
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(
+                        color: AppColors.primaryMuted.withValues(alpha: 0.50),
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -184,7 +204,9 @@ class IncomingInvitationTile extends StatelessWidget {
                       foregroundColor: AppColors.error,
                       disabledForegroundColor:
                           AppColors.error.withValues(alpha: 0.4),
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(
+                        color: AppColors.border,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),

@@ -20,8 +20,25 @@ import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
 import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 
+/// Optional prefill from Import phone contacts.
+class AddSomeoneArgs {
+  const AddSomeoneArgs({
+    this.name,
+    this.email,
+    this.phone,
+    this.whatsApp,
+  });
+
+  final String? name;
+  final String? email;
+  final String? phone;
+  final String? whatsApp;
+}
+
 class AddSomeoneScreen extends ConsumerStatefulWidget {
-  const AddSomeoneScreen({super.key});
+  const AddSomeoneScreen({super.key, this.args});
+
+  final AddSomeoneArgs? args;
 
   @override
   ConsumerState<AddSomeoneScreen> createState() => _AddSomeoneScreenState();
@@ -51,8 +68,53 @@ class _AddSomeoneScreenState extends ConsumerState<AddSomeoneScreen> {
     _phoneCountry = device.countryCode;
     _waDial = device.dialCode;
     _waCountry = device.countryCode;
+    _applyPrefill(widget.args);
     _name.addListener(_onRequiredChanged);
     _email.addListener(_onRequiredChanged);
+  }
+
+  void _applyPrefill(AddSomeoneArgs? args) {
+    if (args == null) return;
+
+    final name = args.name?.trim() ?? '';
+    if (name.isNotEmpty) _name.text = name;
+
+    final email = args.email?.trim() ?? '';
+    if (email.isNotEmpty) _email.text = email;
+
+    final phoneRaw = args.phone?.trim() ?? '';
+    if (phoneRaw.isNotEmpty) {
+      final parsed = PhoneCountryField.parseStored(phoneRaw);
+      _phoneDial = parsed.dialCode;
+      _phoneCountry = parsed.countryCode;
+      _phone.text = PhoneCountryField.formatNationalGrouped(
+        digits: parsed.national,
+        dialCode: parsed.dialCode,
+      );
+    }
+
+    final waRaw = (args.whatsApp ?? args.phone)?.trim() ?? '';
+    if (waRaw.isNotEmpty) {
+      final parsed = PhoneCountryField.parseStored(waRaw);
+      _waDial = parsed.dialCode;
+      _waCountry = parsed.countryCode;
+      _whatsApp.text = PhoneCountryField.formatNationalGrouped(
+        digits: parsed.national,
+        dialCode: parsed.dialCode,
+      );
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _phoneKey.currentState?.applyCountry(
+        countryCode: _phoneCountry,
+        dialCode: _phoneDial,
+      );
+      _whatsAppKey.currentState?.applyCountry(
+        countryCode: _waCountry,
+        dialCode: _waDial,
+      );
+    });
   }
 
   void _onRequiredChanged() {

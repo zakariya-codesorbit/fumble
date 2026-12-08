@@ -399,13 +399,14 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
                       return ListView(
                         padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
                         children: [
+                          HalfFumbleImportContactsCard(
+                            onPressed: () =>
+                                ConnectionActions.importPhoneContact(context),
+                          ),
+                          16.height,
                           const NoDataFound(
                             title: AppConstant.connectionsEmptyTitle,
                             subtitle: AppConstant.connectionsEmptyBody,
-                          ),
-                          16.height,
-                          PrimaryAddSomeoneButton(
-                            onPressed: () => push(AppRoutes.addSomeone),
                           ),
                         ],
                       );
@@ -417,18 +418,33 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
                   }
 
                   final hasMore = pageCount < rows.length;
-                  final showAddSomeone =
+                  final showImport =
                       profile != null && _tab == _ConnectionsTab.halfFumble;
                   final itemCount =
-                      pageCount + (hasMore ? 1 : 0) + (showAddSomeone ? 1 : 0);
+                      pageCount + (hasMore ? 1 : 0) + (showImport ? 1 : 0);
 
                   return ListView.builder(
                     controller: _scrollController,
                     padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
                     itemCount: itemCount,
                     itemBuilder: (context, index) {
-                      if (index < pageCount) {
-                        final row = rows[index];
+                      var cursor = 0;
+                      if (showImport) {
+                        if (index == 0) {
+                          return Padding(
+                            padding: EdgeInsets.only(bottom: 16.h),
+                            child: HalfFumbleImportContactsCard(
+                              onPressed: () =>
+                                  ConnectionActions.importPhoneContact(context),
+                            ),
+                          );
+                        }
+                        cursor = 1;
+                      }
+
+                      final rowIndex = index - cursor;
+                      if (rowIndex < pageCount) {
+                        final row = rows[rowIndex];
                         return Padding(
                           padding: EdgeInsets.only(bottom: 12.h),
                           child: switch (row) {
@@ -465,8 +481,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
                         );
                       }
 
-                      var cursor = pageCount;
-                      if (hasMore && index == cursor) {
+                      if (hasMore && index == cursor + pageCount) {
                         WidgetsBinding.instance.addPostFrameCallback((_) {
                           if (!mounted) return;
                           if (_visibleCount >= _lastTotalRows) return;
@@ -491,15 +506,6 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
                           ),
                         );
                       }
-                      if (hasMore) cursor += 1;
-                      if (showAddSomeone && index == cursor) {
-                        return Padding(
-                          padding: EdgeInsets.only(top: 8.h),
-                          child: PrimaryAddSomeoneButton(
-                            onPressed: () => push(AppRoutes.addSomeone),
-                          ),
-                        );
-                      }
                       return const SizedBox.shrink();
                     },
                   );
@@ -513,30 +519,58 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
   }
 }
 
-class PrimaryAddSomeoneButton extends StatelessWidget {
-  const PrimaryAddSomeoneButton({super.key, required this.onPressed});
+/// Base44 Half Fumble header CTA — opens Add Someone for now.
+class HalfFumbleImportContactsCard extends StatelessWidget {
+  const HalfFumbleImportContactsCard({super.key, required this.onPressed});
 
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: const Icon(AppIcons.add, color: AppColors.primary, size: 18),
-        label: AppConstant.addSomeone.toText(
-          fontSize: 14,
-          fontWeight: AppStyle.w600,
-          color: AppColors.primary,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.20),
         ),
-        style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: AppColors.border),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          OutlinedButton.icon(
+            onPressed: onPressed,
+            icon: const Icon(
+              AppIcons.peopleOutline,
+              color: AppColors.primaryMuted,
+              size: 16,
+            ),
+            label: AppConstant.importPhoneContacts.toText(
+              fontSize: 14,
+              fontWeight: AppStyle.w600,
+              color: AppColors.primaryMuted,
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryMuted,
+              side: BorderSide(
+                color: AppColors.primaryMuted.withValues(alpha: 0.50),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+              ),
+            ),
           ),
-        ),
+          10.height,
+          AppConstant.importPhoneContactsSubtitle.toText(
+            fontSize: 13,
+            fontWeight: AppStyle.w400,
+            color: AppColors.textSecondary,
+            textAlign: TextAlign.center,
+            lineHeight: 1.35,
+          ),
+        ],
       ),
     );
   }

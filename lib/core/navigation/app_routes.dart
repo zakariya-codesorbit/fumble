@@ -75,7 +75,11 @@ abstract final class AppRoutes {
           : (args is String ? args : '');
       return FumblePlaygroundDetailScreen(adventureId: adventureId);
     },
-    addSomeone: (_) => const AddSomeoneScreen(),
+    addSomeone: (context) {
+      final args =
+          ModalRoute.of(context)?.settings.arguments as AddSomeoneArgs?;
+      return AddSomeoneScreen(args: args);
+    },
     invitationAccept: (context) {
       final args =
           ModalRoute.of(context)?.settings.arguments as InvitationAcceptArgs?;

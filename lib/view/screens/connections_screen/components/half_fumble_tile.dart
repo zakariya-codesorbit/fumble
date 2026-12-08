@@ -9,6 +9,7 @@ import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/screens/connections_screen/components/connection_ai_memory_banner.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
+import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/profile_avatar.dart';
 
 class HalfFumbleTile extends StatelessWidget {
@@ -36,53 +37,68 @@ class HalfFumbleTile extends StatelessWidget {
       case HalfFumbleStatus.pendingAcceptance:
       case HalfFumbleStatus.invitationSent:
       case HalfFumbleStatus.halfFumble:
-        return AppConstant.youWantToFumble(halfFumble.firstName);
+        return AppConstant.halfFumbled(halfFumble.firstName);
     }
+  }
+
+  String _quotedNote(String note) {
+    final trimmed = note.trim();
+    if (trimmed.isEmpty) return '';
+    if ((trimmed.startsWith('“') && trimmed.endsWith('”')) ||
+        (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+      return trimmed;
+    }
+    return '“$trimmed”';
   }
 
   @override
   Widget build(BuildContext context) {
     final moment = halfFumble.meetingDate ?? halfFumble.createdAt;
     final date = DateFormat('d MMMM yyyy').format(moment);
-    final time = DateFormat('HH:mm').format(moment);
-    final place = halfFumble.meetingLocation?.trim();
-    final placeLabel =
-        (place != null && place.isNotEmpty) ? place : AppConstant.fumbleLocationNotSet;
+    final time = DateFormat('H:mm').format(moment);
+    final place = halfFumble.meetingLocation?.trim() ?? '';
     final note = halfFumble.personalNote?.trim() ?? '';
     final status = _statusText.toUpperCase();
+    final phoneDisplay = PhoneCountryField.formatDisplay(halfFumble.phone);
 
     return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(15),
+      color: AppColors.clear,
+      borderRadius: BorderRadius.circular(24),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(24),
         child: Container(
           width: double.infinity,
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: AppColors.primary.withValues(alpha: 0.20),
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConnectionAiMemoryBanner(imageUrl: aiImageUrl),
+              ConnectionAiMemoryBanner(
+                imageUrl: aiImageUrl,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(23),
+                ),
+              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         ProfileAvatar(
                           photoUrl: halfFumble.photoUrl,
                           name: halfFumble.name,
-                          size: 45.w,
+                          size: 44,
                         ),
-                        10.width,
+                        12.width,
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,35 +140,48 @@ class HalfFumbleTile extends StatelessWidget {
                         ),
                       ],
                     ),
-                    10.height,
-                    Row(
-                      children: [
-                        const Icon(
-                          AppIcons.location,
-                          size: 14,
-                          color: AppColors.primary,
-                        ),
-                        6.width,
-                        Expanded(
-                          child: placeLabel.toText(
-                            fontSize: 12,
-                            fontWeight: AppStyle.w500,
-                            color: AppColors.textTertiary,
-                            maxLine: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (note.isNotEmpty) ...[
-                      10.height,
-                      note.toText(
-                        fontSize: 13,
-                        fontWeight: AppStyle.w400,
+                    if (phoneDisplay.isNotEmpty) ...[
+                      12.height,
+                      phoneDisplay.toText(
+                        fontSize: 14,
+                        fontWeight: AppStyle.w600,
                         color: AppColors.textPrimary,
+                        letterSpacing: -0.2,
+                        maxLine: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                    if (place.isNotEmpty) ...[
+                      6.height,
+                      Row(
+                        children: [
+                          const Icon(
+                            AppIcons.location,
+                            size: 14,
+                            color: AppColors.primaryMuted,
+                          ),
+                          6.width,
+                          Expanded(
+                            child: place.toText(
+                              fontSize: 12,
+                              fontWeight: AppStyle.w500,
+                              color: AppColors.textSecondary,
+                              maxLine: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (note.isNotEmpty) ...[
+                      8.height,
+                      _quotedNote(note).toText(
+                        fontSize: 14,
+                        fontWeight: AppStyle.w400,
+                        color: AppColors.textPrimary.withValues(alpha: 0.90),
                         maxLine: 3,
                         overflow: TextOverflow.ellipsis,
-                        lineHeight: 1.35,
+                        lineHeight: 1.45,
                       ),
                     ],
                   ],
