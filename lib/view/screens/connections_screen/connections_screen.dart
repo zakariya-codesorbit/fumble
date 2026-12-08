@@ -32,13 +32,7 @@ import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
 import 'package:fumble/view/widgets/feedback/no_data_found.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 
-enum _ConnectionsTab {
-  fumbled,
-  halfFumble,
-  wait2Fumble,
-  fumblePlayground,
-  all,
-}
+enum _ConnectionsTab { fumbled, halfFumble, wait2Fumble, fumblePlayground, all }
 
 sealed class _ConnectionsRow {
   const _ConnectionsRow();
@@ -292,7 +286,9 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
                   Expanded(
                     child: AppConstant.connectionsTitle.toText(
                       fontSize: 24,
-                      fontWeight: AppStyle.w600,
+                      // Base44: font-heading text-xl font-bold tracking-tight
+                      fontWeight: AppStyle.w700,
+                      letterSpacing: -0.5,
                       color: AppColors.textPrimary,
                     ),
                   ),
@@ -339,178 +335,192 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen>
                   : _tab == _ConnectionsTab.fumblePlayground
                   ? const FumblePlaygroundTab()
                   : connectionsAsync.when(
-                loading: () => const AppLoader(),
-                error: (e, _) => AppErrorState(
-                  onRetry: () {
-                    ref.invalidate(connectionsProvider);
-                    ref.invalidate(halfFumblesProvider);
-                    ref.invalidate(incomingInvitationsProvider);
-                  },
-                ),
-                data: (connections) {
-                  final halfFumbles =
-                      halfAsync.valueOrNull ?? const <HalfFumble>[];
-                  final incoming =
-                      incomingAsync.valueOrNull ??
-                      const <HalfFumbleInvitation>[];
-                  // Fumbled tab: synced + offline unsynced QR fumbles.
-                  final fumbledItems = [
-                    ..._fumbledConnections(connections),
-                    ..._pendingSyncConnections(connections),
-                  ];
-                  // Half Fumble tab: outbound invites + inbound invitations.
-                  final halfItems = halfFumbles;
+                      loading: () => const AppLoader(),
+                      error: (e, _) => AppErrorState(
+                        onRetry: () {
+                          ref.invalidate(connectionsProvider);
+                          ref.invalidate(halfFumblesProvider);
+                          ref.invalidate(incomingInvitationsProvider);
+                        },
+                      ),
+                      data: (connections) {
+                        final halfFumbles =
+                            halfAsync.valueOrNull ?? const <HalfFumble>[];
+                        final incoming =
+                            incomingAsync.valueOrNull ??
+                            const <HalfFumbleInvitation>[];
+                        // Fumbled tab: synced + offline unsynced QR fumbles.
+                        final fumbledItems = [
+                          ..._fumbledConnections(connections),
+                          ..._pendingSyncConnections(connections),
+                        ];
+                        // Half Fumble tab: outbound invites + inbound invitations.
+                        final halfItems = halfFumbles;
 
-                  final showFumbled =
-                      _tab == _ConnectionsTab.fumbled ||
-                      _tab == _ConnectionsTab.all;
-                  final showHalf =
-                      _tab == _ConnectionsTab.halfFumble ||
-                      _tab == _ConnectionsTab.all;
+                        final showFumbled =
+                            _tab == _ConnectionsTab.fumbled ||
+                            _tab == _ConnectionsTab.all;
+                        final showHalf =
+                            _tab == _ConnectionsTab.halfFumble ||
+                            _tab == _ConnectionsTab.all;
 
-                  final visibleFumbled = showFumbled
-                      ? fumbledItems
-                      : const <Connection>[];
-                  final visibleHalf = showHalf
-                      ? halfItems
-                      : const <HalfFumble>[];
-                  final visibleIncoming = showHalf
-                      ? incoming
-                      : const <HalfFumbleInvitation>[];
+                        final visibleFumbled = showFumbled
+                            ? fumbledItems
+                            : const <Connection>[];
+                        final visibleHalf = showHalf
+                            ? halfItems
+                            : const <HalfFumble>[];
+                        final visibleIncoming = showHalf
+                            ? incoming
+                            : const <HalfFumbleInvitation>[];
 
-                  final rows = _buildRows(
-                    visibleFumbled: visibleFumbled,
-                    visibleHalf: visibleHalf,
-                    visibleIncoming: visibleIncoming,
-                    showFumbled: showFumbled,
-                    showHalf: showHalf,
-                  );
-                  _lastTotalRows = rows.length;
-                  final pageCount = _visibleCount > rows.length
-                      ? rows.length
-                      : _visibleCount;
+                        final rows = _buildRows(
+                          visibleFumbled: visibleFumbled,
+                          visibleHalf: visibleHalf,
+                          visibleIncoming: visibleIncoming,
+                          showFumbled: showFumbled,
+                          showHalf: showHalf,
+                        );
+                        _lastTotalRows = rows.length;
+                        final pageCount = _visibleCount > rows.length
+                            ? rows.length
+                            : _visibleCount;
 
-                  if (rows.isEmpty) {
-                    if ((halfAsync.isLoading || incomingAsync.isLoading) &&
-                        _tab != _ConnectionsTab.fumbled) {
-                      return const AppLoader();
-                    }
-                    if (profile != null && _tab == _ConnectionsTab.halfFumble) {
-                      return ListView(
-                        padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
-                        children: [
-                          HalfFumbleImportContactsCard(
-                            onPressed: () =>
-                                ConnectionActions.importPhoneContact(context),
-                          ),
-                          16.height,
-                          const NoDataFound(
+                        if (rows.isEmpty) {
+                          if ((halfAsync.isLoading ||
+                                  incomingAsync.isLoading) &&
+                              _tab != _ConnectionsTab.fumbled) {
+                            return const AppLoader();
+                          }
+                          if (profile != null &&
+                              _tab == _ConnectionsTab.halfFumble) {
+                            return ListView(
+                              padding: EdgeInsets.fromLTRB(
+                                20.w,
+                                16.h,
+                                20.w,
+                                24.h,
+                              ),
+                              children: [
+                                HalfFumbleImportContactsCard(
+                                  onPressed: () =>
+                                      ConnectionActions.importPhoneContact(
+                                        context,
+                                      ),
+                                ),
+                                16.height,
+                                const NoDataFound(
+                                  title: AppConstant.connectionsEmptyTitle,
+                                  subtitle: AppConstant.connectionsEmptyBody,
+                                ),
+                              ],
+                            );
+                          }
+                          return const NoDataFound(
                             title: AppConstant.connectionsEmptyTitle,
                             subtitle: AppConstant.connectionsEmptyBody,
-                          ),
-                        ],
-                      );
-                    }
-                    return const NoDataFound(
-                      title: AppConstant.connectionsEmptyTitle,
-                      subtitle: AppConstant.connectionsEmptyBody,
-                    );
-                  }
-
-                  final hasMore = pageCount < rows.length;
-                  final showImport =
-                      profile != null && _tab == _ConnectionsTab.halfFumble;
-                  final itemCount =
-                      pageCount + (hasMore ? 1 : 0) + (showImport ? 1 : 0);
-
-                  return ListView.builder(
-                    controller: _scrollController,
-                    padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
-                    itemCount: itemCount,
-                    itemBuilder: (context, index) {
-                      var cursor = 0;
-                      if (showImport) {
-                        if (index == 0) {
-                          return Padding(
-                            padding: EdgeInsets.only(bottom: 16.h),
-                            child: HalfFumbleImportContactsCard(
-                              onPressed: () =>
-                                  ConnectionActions.importPhoneContact(context),
-                            ),
                           );
                         }
-                        cursor = 1;
-                      }
 
-                      final rowIndex = index - cursor;
-                      if (rowIndex < pageCount) {
-                        final row = rows[rowIndex];
-                        return Padding(
-                          padding: EdgeInsets.only(bottom: 12.h),
-                          child: switch (row) {
-                            _IncomingRow(:final invite) =>
-                              IncomingInvitationTile(
-                                invitation: invite,
-                                isBusy: _busyInviteId == invite.id,
-                                onTap: () => _openIncoming(invite),
-                                onAccept: () => _acceptIncoming(invite),
-                                onCancel: () => _declineIncoming(invite),
-                              ),
-                            _HalfRow(:final half) => HalfFumbleTile(
-                              halfFumble: half,
-                              aiImageUrl: half.aiImageUrl,
-                              onTap: () => ConnectionActions.openHalfFumbleDetail(
-                                half.id,
-                              ),
-                            ),
-                            _FumbledRow(:final connection) => ConnectionTile(
-                              connection: connection,
-                              ownerUid: ownerUid,
-                              aiImageUrl: connection.aiImageUrl,
-                              onTap: () => ConnectionActions.openDetail(
-                                connection.peerUid,
-                              ),
-                              onDeleteTap: () =>
-                                  ConnectionActions.confirmRemove(
-                                    context: context,
-                                    ref: ref,
-                                    connection: connection,
+                        final hasMore = pageCount < rows.length;
+                        final showImport =
+                            profile != null &&
+                            _tab == _ConnectionsTab.halfFumble;
+                        final itemCount =
+                            pageCount +
+                            (hasMore ? 1 : 0) +
+                            (showImport ? 1 : 0);
+
+                        return ListView.builder(
+                          controller: _scrollController,
+                          padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
+                          itemCount: itemCount,
+                          itemBuilder: (context, index) {
+                            var cursor = 0;
+                            if (showImport) {
+                              if (index == 0) {
+                                return Padding(
+                                  padding: EdgeInsets.only(bottom: 16.h),
+                                  child: HalfFumbleImportContactsCard(
+                                    onPressed: () =>
+                                        ConnectionActions.importPhoneContact(
+                                          context,
+                                        ),
                                   ),
-                            ),
+                                );
+                              }
+                              cursor = 1;
+                            }
+
+                            final rowIndex = index - cursor;
+                            if (rowIndex < pageCount) {
+                              final row = rows[rowIndex];
+                              return Padding(
+                                padding: EdgeInsets.only(bottom: 12.h),
+                                child: switch (row) {
+                                  _IncomingRow(:final invite) =>
+                                    IncomingInvitationTile(
+                                      invitation: invite,
+                                      isBusy: _busyInviteId == invite.id,
+                                      onTap: () => _openIncoming(invite),
+                                      onAccept: () => _acceptIncoming(invite),
+                                      onCancel: () => _declineIncoming(invite),
+                                    ),
+                                  _HalfRow(:final half) => HalfFumbleTile(
+                                    halfFumble: half,
+                                    aiImageUrl: half.aiImageUrl,
+                                    onTap: () =>
+                                        ConnectionActions.openHalfFumbleDetail(
+                                          half.id,
+                                        ),
+                                  ),
+                                  _FumbledRow(:final connection) =>
+                                    ConnectionTile(
+                                      connection: connection,
+                                      ownerUid: ownerUid,
+                                      aiImageUrl: connection.aiImageUrl,
+                                      onTap: () => ConnectionActions.openDetail(
+                                        connection.peerUid,
+                                      ),
+                                      onDeleteTap: () =>
+                                          ConnectionActions.confirmRemove(
+                                            context: context,
+                                            ref: ref,
+                                            connection: connection,
+                                          ),
+                                    ),
+                                },
+                              );
+                            }
+
+                            if (hasMore && index == cursor + pageCount) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!mounted) return;
+                                if (_visibleCount >= _lastTotalRows) return;
+                                setState(() {
+                                  _visibleCount = (_visibleCount + _pageSize)
+                                      .clamp(0, _lastTotalRows);
+                                });
+                              });
+                              return Padding(
+                                padding: EdgeInsets.symmetric(vertical: 16.h),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                            return const SizedBox.shrink();
                           },
                         );
-                      }
-
-                      if (hasMore && index == cursor + pageCount) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!mounted) return;
-                          if (_visibleCount >= _lastTotalRows) return;
-                          setState(() {
-                            _visibleCount = (_visibleCount + _pageSize).clamp(
-                              0,
-                              _lastTotalRows,
-                            );
-                          });
-                        });
-                        return Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16.h),
-                          child: const Center(
-                            child: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    },
-                  );
-                },
-              ),
+                      },
+                    ),
             ),
           ],
         ),
@@ -533,9 +543,7 @@ class HalfFumbleImportContactsCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.20),
-        ),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.20)),
       ),
       child: Column(
         children: [
@@ -630,32 +638,40 @@ class _ConnectionsTabs extends StatelessWidget {
                       child: Column(
                         children: [
                           Padding(
-                            padding: EdgeInsets.fromLTRB(2.w, 10.h, 2.w, 10.h),
+                            padding: EdgeInsets.fromLTRB(4.w, 10.h, 4.w, 10.h),
                             child: SizedBox(
                               height: 32.h,
                               child: Center(
                                 child: _tabLabel(_tabs[i].$2).toText(
-                                  fontSize: 9,
-                                  fontWeight: AppStyle.w600,
-                                  letterSpacing: 0.3,
+                                  // Base44: text-[10px] font-bold tracking-[.08em]
+                                  fontSize: 10,
+                                  fontWeight: AppStyle.w700,
+                                  letterSpacing: 0.8,
                                   textAlign: TextAlign.center,
                                   color: selected == _tabs[i].$1
-                                      ? AppColors.primary
-                                      : AppColors.textSecondary,
+                                      ? AppColors.primaryMuted
+                                      : AppColors.textDisabled,
                                   maxLine: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  lineHeight: 1.15,
+                                  lineHeight: 1.25,
                                 ),
                               ),
                             ),
                           ),
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            height: 2.5,
-                            width: double.infinity,
-                            color: selected == _tabs[i].$1
-                                ? AppColors.primary
-                                : AppColors.clear,
+                          // Base44: inset-x-1 h-0.5 rounded-full bg-[#D9A52A]
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              height: 2,
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: selected == _tabs[i].$1
+                                    ? AppColors.primaryMuted
+                                    : AppColors.clear,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
                           ),
                         ],
                       ),
