@@ -161,7 +161,7 @@ class _ConnectionDetailScreenState
   Future<void> _onSaveNote(Connection connection) async {
     if (_saving) return;
     setState(() => _saving = true);
-    final ok = await ConnectionDetailActions.saveNoteAndPop(
+    final ok = await ConnectionDetailActions.saveNote(
       ref: ref,
       connection: connection,
       note: _note.text,
@@ -170,7 +170,8 @@ class _ConnectionDetailScreenState
       fumbledAt: _editedMoment,
     );
     if (!mounted) return;
-    if (!ok) setState(() => _saving = false);
+    setState(() => _saving = false);
+    if (ok) showAppToast(AppConstant.savedPermanentlyWithFumble);
   }
 
   Future<void> _generateAiVideo(Connection connection) async {

@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/data/models/connection.dart';
 import 'package:fumble/data/models/public_fumble_profile.dart';
 import 'package:fumble/services/location/fumble_location_service.dart';
@@ -73,8 +72,8 @@ abstract final class ConnectionDetailActions {
     }
   }
 
-  /// Returns `true` when the screen should pop after a successful save attempt.
-  static Future<bool> saveNoteAndPop({
+  /// Saves memory / place / name on the connection. Stays on the detail screen.
+  static Future<bool> saveNote({
     required WidgetRef ref,
     required Connection connection,
     required String note,
@@ -104,9 +103,7 @@ abstract final class ConnectionDetailActions {
             name: name,
             fumbledAt: fumbledAt,
           );
-      // Refresh list listeners before leaving so the card shows the new note.
       ref.read(connectionRepositoryProvider).refreshConnections(uid);
-      pop();
       return true;
     } catch (_) {
       showAppToast(AppConstant.somethingWrong, isError: true);

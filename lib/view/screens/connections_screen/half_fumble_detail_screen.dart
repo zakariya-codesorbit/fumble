@@ -145,7 +145,9 @@ class _HalfFumbleDetailScreenState
             invitationId: half.invitationId,
           );
       if (!mounted) return;
-      pop();
+      setState(() => _saving = false);
+      showAppToast(AppConstant.savedPermanentlyWithFumble);
+      ref.invalidate(halfFumblesProvider);
     } on HalfFumbleException catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
