@@ -8,46 +8,44 @@ import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 
-/// Landscape AI Memory image with badge — used on connection list cards.
+/// AI Memory banner on connection list cards — 16:9 to match generated images.
 class ConnectionAiMemoryBanner extends StatelessWidget {
   const ConnectionAiMemoryBanner({
     super.key,
     this.imageUrl,
-    this.assetPath = AppIcons.aiPlaceholder,
-    this.height = 168,
+    this.aspectRatio = 16 / 9,
     this.borderRadius = const BorderRadius.vertical(top: Radius.circular(14)),
   });
 
   final String? imageUrl;
-  final String? assetPath;
-  final double height;
+  final double aspectRatio;
   final BorderRadius borderRadius;
 
   @override
   Widget build(BuildContext context) {
     final url = imageUrl?.trim() ?? '';
-    final asset = assetPath?.trim() ?? '';
     final hasNetwork = url.isNotEmpty;
-    final hasAsset = asset.isNotEmpty;
 
     Widget media;
     if (hasNetwork) {
       media = CachedNetworkImage(
         imageUrl: url,
         fit: BoxFit.cover,
+        alignment: Alignment.center,
         width: double.infinity,
-        height: height,
-        placeholder: (_, _) => const ColoredBox(color: AppColors.surfaceElevated),
-        errorWidget: (_, _, _) => hasAsset
-            ? Image.asset(asset, fit: BoxFit.cover)
-            : const ColoredBox(color: AppColors.surfaceElevated),
-      );
-    } else if (hasAsset) {
-      media = Image.asset(
-        asset,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: height,
+        height: double.infinity,
+        placeholder: (_, _) =>
+            const ColoredBox(color: AppColors.surfaceElevated),
+        errorWidget: (_, _, _) => ColoredBox(
+          color: AppColors.surfaceElevated,
+          child: Center(
+            child: Icon(
+              AppIcons.autoAwesome,
+              color: AppColors.primary,
+              size: 28,
+            ),
+          ),
+        ),
       );
     } else {
       media = ColoredBox(
@@ -62,11 +60,10 @@ class ConnectionAiMemoryBanner extends StatelessWidget {
       );
     }
 
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: ClipRRect(
-        borderRadius: borderRadius,
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: AspectRatio(
+        aspectRatio: aspectRatio,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -75,7 +72,8 @@ class ConnectionAiMemoryBanner extends StatelessWidget {
               top: 12,
               left: 12,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: AppColors.onPrimary.withValues(alpha: 0.72),
                   borderRadius: BorderRadius.circular(AppStyle.radiusPill),

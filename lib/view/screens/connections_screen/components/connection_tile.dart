@@ -20,7 +20,6 @@ class ConnectionTile extends StatefulWidget {
     this.onTap,
     this.onDeleteTap,
     this.aiImageUrl,
-    this.aiImageAsset = AppIcons.aiPlaceholder,
   });
 
   final Connection connection;
@@ -28,7 +27,6 @@ class ConnectionTile extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onDeleteTap;
   final String? aiImageUrl;
-  final String? aiImageAsset;
 
   @override
   State<ConnectionTile> createState() => _ConnectionTileState();
@@ -177,10 +175,10 @@ class _ConnectionTileState extends State<ConnectionTile> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ConnectionAiMemoryBanner(
-                      imageUrl: widget.aiImageUrl,
-                      assetPath: widget.aiImageAsset,
-                    ),
+                    if (widget.aiImageUrl?.trim().isNotEmpty ?? false)
+                      ConnectionAiMemoryBanner(
+                        imageUrl: widget.aiImageUrl,
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
                       child: Column(

@@ -48,7 +48,11 @@ const REPORT_REASONS = new Set([
  * Returns only minimal preview fields.
  */
 export const resolveFumble = onCall(
-  { enforceAppCheck: true },
+  {
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+  },
   async (request) => {
     const scannerUid = requireAuth(request);
     const fumbleCode = String(request.data?.fumbleCode ?? "")
@@ -123,7 +127,11 @@ export const resolveFumble = onCall(
  * Atomically create both connection cards for a validated session.
  */
 export const completeFumble = onCall(
-  { enforceAppCheck: true },
+  {
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+  },
   async (request) => {
     const scannerUid = requireAuth(request);
     const sessionId = String(request.data?.sessionId ?? "").trim();
@@ -253,7 +261,11 @@ export const completeFumble = onCall(
  * Rotate the caller's fumble identity code.
  */
 export const rotateFumbleCode = onCall(
-  { enforceAppCheck: true },
+  {
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+  },
   async (request) => {
     const uid = requireAuth(request);
     const code = newfumbleCode();
@@ -270,7 +282,11 @@ export const rotateFumbleCode = onCall(
  * Client currently performs an equivalent batch with Firestore rules; keep this for production hardening.
  */
 export const acceptHalfFumble = onCall(
-  { enforceAppCheck: true },
+  {
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+  },
   async (request) => {
     const uid = requireAuth(request);
     const invitationId = String(request.data?.invitationId ?? "").trim();
@@ -344,7 +360,10 @@ export const acceptHalfFumble = onCall(
  * Writes user_reports + optional moderation_actions breadcrumb.
  */
 export const reportUser = onCall(
-  { enforceAppCheck: false },
+  {
+    invoker: "public",
+    enforceAppCheck: false,
+  },
   async (request) => {
     const reporterUid = requireAuth(request);
     const reportedUid = String(request.data?.reportedUid ?? "").trim();

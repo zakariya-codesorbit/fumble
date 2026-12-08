@@ -10,6 +10,7 @@ import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_reco
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/extention/widget_extension.dart';
+import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
 
 enum ConnectionAiTab { record, generation, video }
@@ -25,8 +26,7 @@ class ConnectionAiGroupCard extends StatelessWidget {
     required this.isListening,
     required this.noteEnabled,
     this.aiImageUrl,
-    this.aiImageAsset = AppIcons.aiPlaceholder,
-    this.aiVideoUrl = AppConstant.aiTestVideoUrl,
+    this.aiVideoUrl,
     this.showVideoTab = true,
     this.isGeneratingImage = false,
     this.isLockingImage = false,
@@ -46,7 +46,6 @@ class ConnectionAiGroupCard extends StatelessWidget {
   final bool isListening;
   final bool noteEnabled;
   final String? aiImageUrl;
-  final String? aiImageAsset;
   final String? aiVideoUrl;
 
   /// When false (Half Fumble detail), only Record Memory + AI Generation.
@@ -116,7 +115,6 @@ class ConnectionAiGroupCard extends StatelessWidget {
                 noteController: noteController,
                 promptController: promptController,
                 imageUrl: aiImageUrl,
-                imageAsset: aiImageAsset,
                 isGenerating: isGeneratingImage,
                 isLocking: isLockingImage,
                 canLock: canLockImage,
@@ -128,8 +126,7 @@ class ConnectionAiGroupCard extends StatelessWidget {
               ConnectionAiTab.video => _AiVideoPanel(
                 noteController: noteController,
                 imageUrl: aiImageUrl,
-                imageAsset: aiImageAsset,
-                videoUrl: aiVideoUrl ?? AppConstant.aiTestVideoUrl,
+                videoUrl: aiVideoUrl,
                 onRegenerateTap: onRegenerateVideoTap,
                 onEditTap: onEditTap,
               ),
@@ -319,7 +316,6 @@ class _AiGenerationPanel extends StatelessWidget {
     required this.noteController,
     required this.promptController,
     this.imageUrl,
-    this.imageAsset,
     this.isGenerating = false,
     this.isLocking = false,
     this.canLock = false,
@@ -332,7 +328,6 @@ class _AiGenerationPanel extends StatelessWidget {
   final TextEditingController noteController;
   final TextEditingController promptController;
   final String? imageUrl;
-  final String? imageAsset;
   final bool isGenerating;
   final bool isLocking;
   final bool canLock;
@@ -405,8 +400,12 @@ class _AiGenerationPanel extends StatelessWidget {
           children: [
             _AiMediaFrame(
               imageUrl: imageUrl,
-              imageAsset: imageAsset,
-              height: isGenerating ? 248 : 220,
+              onTap: (imageUrl?.trim().isNotEmpty ?? false) && !busy
+                  ? () => showAiImageFullView(
+                        context: context,
+                        imageUrl: imageUrl!,
+                      )
+                  : null,
             ),
             if (isGenerating)
               Positioned.fill(
@@ -461,18 +460,14 @@ class _AiGenerationPanel extends StatelessWidget {
         ),
         16.height,
         _OutlinedAiButton(
-          label: isGenerating ? AppConstant.generating : AppConstant.generate,
+          label: isGenerating
+              ? AppConstant.generating
+              : ((imageUrl?.trim().isNotEmpty ?? false)
+                  ? AppConstant.regenerate
+                  : AppConstant.generate),
           icon: AppIcons.autoAwesome,
           onTap: busy ? null : onGenerateTap,
         ),
-        if (canLock || imageLocked) ...[
-          10.height,
-          _OutlinedAiButton(
-            label: imageLocked ? AppConstant.imageLocked : AppConstant.lockImage,
-            icon: imageLocked ? AppIcons.check : AppIcons.autoAwesome,
-            onTap: (imageLocked || busy) ? null : onLockTap,
-          ),
-        ],
       ],
     );
   }
@@ -482,7 +477,6 @@ class _AiVideoPanel extends StatelessWidget {
   const _AiVideoPanel({
     required this.noteController,
     this.imageUrl,
-    this.imageAsset,
     this.videoUrl,
     this.onRegenerateTap,
     this.onEditTap,
@@ -490,7 +484,6 @@ class _AiVideoPanel extends StatelessWidget {
 
   final TextEditingController noteController;
   final String? imageUrl;
-  final String? imageAsset;
   final String? videoUrl;
   final VoidCallback? onRegenerateTap;
   final VoidCallback? onEditTap;
@@ -554,15 +547,9 @@ class _AiVideoPanel extends StatelessWidget {
         ),
         14.height,
         AiTestVideoPlayer(
-          key: ValueKey(
-            videoUrl?.trim().isNotEmpty == true
-                ? videoUrl!.trim()
-                : AppConstant.aiTestVideoUrl,
-          ),
-          url: (videoUrl?.trim().isNotEmpty ?? false)
-              ? videoUrl!.trim()
-              : AppConstant.aiTestVideoUrl,
-          posterAsset: imageAsset ?? AppIcons.aiPlaceholder,
+          key: ValueKey(videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty'),
+          url: videoUrl,
+          posterImageUrl: imageUrl,
         ),
         20.height,
         _OutlinedAiButton(
@@ -578,122 +565,71 @@ class _AiVideoPanel extends StatelessWidget {
 class _AiMediaFrame extends StatelessWidget {
   const _AiMediaFrame({
     this.imageUrl,
-    this.imageAsset,
-    this.height = 220,
-    this.showVideoControls = false,
+    this.aspectRatio = 16 / 9,
+    this.onTap,
   });
 
   final String? imageUrl;
-  final String? imageAsset;
-  final double height;
-  final bool showVideoControls;
+
+  /// Matches Fal generation output (`aspect_ratio: "16:9"`).
+  final double aspectRatio;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final url = imageUrl?.trim() ?? '';
-    final asset = imageAsset?.trim() ?? '';
     final hasNetwork = url.isNotEmpty;
-    final hasAsset = asset.isNotEmpty;
 
     Widget media;
     if (hasNetwork) {
       media = CachedNetworkImage(
         imageUrl: url,
         fit: BoxFit.cover,
+        alignment: Alignment.center,
+        width: double.infinity,
+        height: double.infinity,
         placeholder: (_, _) =>
             const ColoredBox(color: AppColors.surfaceElevated),
-        errorWidget: (_, _, _) => hasAsset
-            ? Image.asset(asset, fit: BoxFit.cover)
-            : const ColoredBox(color: AppColors.surfaceElevated),
+        errorWidget: (_, _, _) => const ColoredBox(
+          color: AppColors.surfaceElevated,
+          child: Center(
+            child: Icon(
+              AppIcons.autoAwesome,
+              color: AppColors.primary,
+              size: 32,
+            ),
+          ),
+        ),
       );
-    } else if (hasAsset) {
-      media = Image.asset(asset, fit: BoxFit.cover);
     } else {
-      media = const Center(
-        child: Icon(AppIcons.autoAwesome, color: AppColors.primary, size: 32),
+      media = const ColoredBox(
+        color: AppColors.surfaceElevated,
+        child: Center(
+          child: Icon(AppIcons.autoAwesome, color: AppColors.primary, size: 32),
+        ),
       );
     }
 
-    return Container(
-      height: height,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
+    return Material(
+      color: AppColors.clear,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border, width: 1.2),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          media,
-          if (showVideoControls) ...[
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                height: 56,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      AppColors.clear,
-                      AppColors.onPrimary.withValues(alpha: 0.72),
-                    ],
-                  ),
-                ),
-              ),
+        child: Ink(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border, width: 1.2),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(13),
+            child: AspectRatio(
+              aspectRatio: aspectRatio,
+              child: media,
             ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 10,
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.play_arrow_rounded,
-                        color: AppColors.textPrimary,
-                        size: 28,
-                      ),
-                      const Spacer(),
-                      const Icon(
-                        Icons.volume_up_outlined,
-                        color: AppColors.textPrimary,
-                        size: 20,
-                      ),
-                      14.width,
-                      const Icon(
-                        Icons.fullscreen_rounded,
-                        color: AppColors.textPrimary,
-                        size: 22,
-                      ),
-                      10.width,
-                      const Icon(
-                        Icons.more_vert_rounded,
-                        color: AppColors.textPrimary,
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                  8.height,
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: const LinearProgressIndicator(
-                      value: 0.18,
-                      minHeight: 2.5,
-                      backgroundColor: AppColors.textDisabled,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }

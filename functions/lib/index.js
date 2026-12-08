@@ -33,8 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = void 0;
-exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
+exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
 const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const v2_1 = require("firebase-functions/v2");
@@ -76,7 +75,11 @@ const REPORT_REASONS = new Set([
  * Validate a fumble code and open a short-lived exchange session.
  * Returns only minimal preview fields.
  */
-exports.resolveFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.resolveFumble = (0, https_1.onCall)({
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+}, async (request) => {
     const scannerUid = requireAuth(request);
     const fumbleCode = String(request.data?.fumbleCode ?? "")
         .trim()
@@ -99,7 +102,7 @@ exports.resolveFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (re
         throw new https_1.HttpsError("failed-precondition", "You can't fumble yourself.");
     }
     if (await isBlockedEitherWay(scannerUid, ownerUid)) {
-        throw new https_1.HttpsError("permission-denied", "You can't interact with this user.");
+        throw new https_1.HttpsError("permission-denied", "Unable to connect. Please try again later.");
     }
     // Idempotent duplicate check (either direction).
     const existing = await db
@@ -132,7 +135,11 @@ exports.resolveFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (re
 /**
  * Atomically create both connection cards for a validated session.
  */
-exports.completeFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.completeFumble = (0, https_1.onCall)({
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+}, async (request) => {
     const scannerUid = requireAuth(request);
     const sessionId = String(request.data?.sessionId ?? "").trim();
     if (!sessionId) {
@@ -171,7 +178,7 @@ exports.completeFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (r
             tx.get(ownerBlockRef),
         ]);
         if (scannerBlock.exists || ownerBlock.exists) {
-            throw new https_1.HttpsError("permission-denied", "You can't interact with this user.");
+            throw new https_1.HttpsError("permission-denied", "Unable to connect. Please try again later.");
         }
         if (!scannerSnap.exists || !ownerSnap.exists) {
             throw new https_1.HttpsError("not-found", "User profile missing.");
@@ -234,7 +241,11 @@ exports.completeFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (r
 /**
  * Rotate the caller's fumble identity code.
  */
-exports.rotateFumbleCode = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.rotateFumbleCode = (0, https_1.onCall)({
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+}, async (request) => {
     const uid = requireAuth(request);
     const code = newfumbleCode();
     await db.collection("users").doc(uid).update({
@@ -247,7 +258,11 @@ exports.rotateFumbleCode = (0, https_1.onCall)({ enforceAppCheck: true }, async 
  * Server-authoritative Half Fumble acceptance (preferred when Blaze + Functions are enabled).
  * Client currently performs an equivalent batch with Firestore rules; keep this for production hardening.
  */
-exports.acceptHalfFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.acceptHalfFumble = (0, https_1.onCall)({
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+}, async (request) => {
     const uid = requireAuth(request);
     const invitationId = String(request.data?.invitationId ?? "").trim();
     const rawToken = String(request.data?.token ?? "").trim();
@@ -287,7 +302,7 @@ exports.acceptHalfFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async 
         throw new https_1.HttpsError("failed-precondition", "You can't accept your own invite.");
     }
     if (await isBlockedEitherWay(uid, inviterUid)) {
-        throw new https_1.HttpsError("permission-denied", "You can't interact with this user.");
+        throw new https_1.HttpsError("permission-denied", "Unable to connect with this user.");
     }
     // Defer full dual-write to the Flutter client rules path for now;
     // this callable validates token + email and marks pendingAcceptance.
@@ -298,7 +313,10 @@ exports.acceptHalfFumble = (0, https_1.onCall)({ enforceAppCheck: true }, async 
  * Trusted report intake for App Store Guideline 1.2.
  * Writes user_reports + optional moderation_actions breadcrumb.
  */
-exports.reportUser = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.reportUser = (0, https_1.onCall)({
+    invoker: "public",
+    enforceAppCheck: false,
+}, async (request) => {
     const reporterUid = requireAuth(request);
     const reportedUid = String(request.data?.reportedUid ?? "").trim();
     const reason = String(request.data?.reason ?? "").trim();

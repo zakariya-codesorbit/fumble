@@ -21,7 +21,6 @@ class IncomingInvitationTile extends StatelessWidget {
     this.onCancel,
     this.isBusy = false,
     this.aiImageUrl,
-    this.aiImageAsset = AppIcons.aiPlaceholder,
   });
 
   final HalfFumbleInvitation invitation;
@@ -30,7 +29,6 @@ class IncomingInvitationTile extends StatelessWidget {
   final VoidCallback? onCancel;
   final bool isBusy;
   final String? aiImageUrl;
-  final String? aiImageAsset;
 
   @override
   Widget build(BuildContext context) {
@@ -57,10 +55,8 @@ class IncomingInvitationTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ConnectionAiMemoryBanner(
-            imageUrl: aiImageUrl,
-            assetPath: aiImageAsset,
-          ),
+          if (aiImageUrl?.trim().isNotEmpty ?? false)
+            ConnectionAiMemoryBanner(imageUrl: aiImageUrl),
           Material(
             color: Colors.transparent,
             child: InkWell(

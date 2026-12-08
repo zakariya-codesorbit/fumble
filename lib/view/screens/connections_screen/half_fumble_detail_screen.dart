@@ -376,7 +376,6 @@ class _HalfFumbleDetailScreenState
                           isListening: _listening,
                           noteEnabled: !_saving && !_listening,
                           showVideoTab: false,
-                          aiImageAsset: AppIcons.aiPlaceholder,
                           onRecordTap: _saving ? null : _toggleVoiceMemory,
                           onGenerateTap: _aiComingSoon,
                           onEditTap: () =>

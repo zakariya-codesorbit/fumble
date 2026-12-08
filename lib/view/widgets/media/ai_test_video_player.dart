@@ -1,23 +1,23 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/app_assets.dart';
-import 'package:fumble/utils/constant.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 
-/// Temporary networked video player for Connection Detail AI Video tab.
+/// AI Video Memory player. Only plays a real generated video URL when present.
 class AiTestVideoPlayer extends StatefulWidget {
   const AiTestVideoPlayer({
     super.key,
-    this.url = AppConstant.aiTestVideoUrl,
-    this.posterAsset = AppIcons.aiPlaceholder,
+    this.url,
+    this.posterImageUrl,
     this.aspectRatio = 3 / 4,
   });
 
-  final String url;
-  final String? posterAsset;
+  final String? url;
+  final String? posterImageUrl;
 
   /// Portrait frame by default (3:4), matching AI video memory design.
   final double aspectRatio;
@@ -30,6 +30,9 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
   VideoPlayerController? _controller;
   var _ready = false;
   var _failed = false;
+
+  String get _url => widget.url?.trim() ?? '';
+  bool get _hasUrl => _url.isNotEmpty;
 
   @override
   void initState() {
@@ -49,7 +52,9 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
   }
 
   Future<void> _init() async {
-    final controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    if (!_hasUrl) return;
+
+    final controller = VideoPlayerController.networkUrl(Uri.parse(_url));
     _controller = controller;
     controller.addListener(_onTick);
     try {
@@ -110,7 +115,7 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
         barrierColor: AppColors.onPrimary,
         pageBuilder: (_, _, _) => _AiFullscreenVideoPage(
           controller: controller,
-          posterAsset: widget.posterAsset,
+          posterImageUrl: widget.posterImageUrl,
         ),
         transitionsBuilder: (_, animation, _, child) {
           return FadeTransition(opacity: animation, child: child);
@@ -128,12 +133,13 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
         controller: _controller,
         ready: _ready,
         failed: _failed,
-        posterAsset: widget.posterAsset,
+        hasVideoUrl: _hasUrl,
+        posterImageUrl: widget.posterImageUrl,
         borderRadius: BorderRadius.circular(14),
         showBorder: true,
-        onPlayTap: _togglePlay,
-        onMuteTap: _toggleMute,
-        onFullscreenTap: _openFullscreen,
+        onPlayTap: _hasUrl ? _togglePlay : null,
+        onMuteTap: _hasUrl ? _toggleMute : null,
+        onFullscreenTap: _hasUrl ? _openFullscreen : null,
         fullscreenIcon: Icons.fullscreen_rounded,
       ),
     );
@@ -143,11 +149,11 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
 class _AiFullscreenVideoPage extends StatefulWidget {
   const _AiFullscreenVideoPage({
     required this.controller,
-    this.posterAsset,
+    this.posterImageUrl,
   });
 
   final VideoPlayerController controller;
-  final String? posterAsset;
+  final String? posterImageUrl;
 
   @override
   State<_AiFullscreenVideoPage> createState() => _AiFullscreenVideoPageState();
@@ -208,7 +214,8 @@ class _AiFullscreenVideoPageState extends State<_AiFullscreenVideoPage> {
                   controller: widget.controller,
                   ready: value.isInitialized,
                   failed: false,
-                  posterAsset: widget.posterAsset,
+                  hasVideoUrl: true,
+                  posterImageUrl: widget.posterImageUrl,
                   borderRadius: BorderRadius.zero,
                   showBorder: false,
                   onPlayTap: _togglePlay,
@@ -242,11 +249,12 @@ class _VideoSurface extends StatelessWidget {
     required this.controller,
     required this.ready,
     required this.failed,
-    required this.onPlayTap,
-    required this.onMuteTap,
-    required this.onFullscreenTap,
+    required this.hasVideoUrl,
     required this.fullscreenIcon,
-    this.posterAsset,
+    this.onPlayTap,
+    this.onMuteTap,
+    this.onFullscreenTap,
+    this.posterImageUrl,
     this.borderRadius = BorderRadius.zero,
     this.showBorder = false,
   });
@@ -254,12 +262,13 @@ class _VideoSurface extends StatelessWidget {
   final VideoPlayerController? controller;
   final bool ready;
   final bool failed;
-  final String? posterAsset;
+  final bool hasVideoUrl;
+  final String? posterImageUrl;
   final BorderRadius borderRadius;
   final bool showBorder;
-  final VoidCallback onPlayTap;
-  final VoidCallback onMuteTap;
-  final VoidCallback onFullscreenTap;
+  final VoidCallback? onPlayTap;
+  final VoidCallback? onMuteTap;
+  final VoidCallback? onFullscreenTap;
   final IconData fullscreenIcon;
 
   @override
@@ -270,7 +279,38 @@ class _VideoSurface extends StatelessWidget {
             value.duration.inMilliseconds == 0)
         ? 0.0
         : value.position.inMilliseconds / value.duration.inMilliseconds;
-    final poster = posterAsset?.trim() ?? '';
+    final poster = posterImageUrl?.trim() ?? '';
+
+    Widget posterLayer() {
+      if (poster.isNotEmpty) {
+        return CachedNetworkImage(
+          imageUrl: poster,
+          fit: BoxFit.cover,
+          placeholder: (_, _) =>
+              const ColoredBox(color: AppColors.surfaceElevated),
+          errorWidget: (_, _, _) => const ColoredBox(
+            color: AppColors.surfaceElevated,
+            child: Center(
+              child: Icon(
+                AppIcons.autoAwesome,
+                color: AppColors.primary,
+                size: 32,
+              ),
+            ),
+          ),
+        );
+      }
+      return const ColoredBox(
+        color: AppColors.surfaceElevated,
+        child: Center(
+          child: Icon(
+            AppIcons.videocam,
+            color: AppColors.primary,
+            size: 32,
+          ),
+        ),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -281,14 +321,13 @@ class _VideoSurface extends StatelessWidget {
             : null,
       ),
       clipBehavior: Clip.antiAlias,
-      child: failed
+      child: !hasVideoUrl
+          ? posterLayer()
+          : failed
           ? Stack(
               fit: StackFit.expand,
               children: [
-                if (poster.isNotEmpty)
-                  Image.asset(poster, fit: BoxFit.cover)
-                else
-                  const ColoredBox(color: AppColors.surfaceElevated),
+                posterLayer(),
                 const Center(
                   child: Icon(
                     Icons.error_outline_rounded,
@@ -310,10 +349,8 @@ class _VideoSurface extends StatelessWidget {
                       child: VideoPlayer(controller!),
                     ),
                   )
-                else if (poster.isNotEmpty)
-                  Image.asset(poster, fit: BoxFit.cover)
                 else
-                  const ColoredBox(color: AppColors.surfaceElevated),
+                  posterLayer(),
                 if (!ready)
                   const Center(
                     child: SizedBox(

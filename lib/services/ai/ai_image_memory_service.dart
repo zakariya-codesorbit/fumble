@@ -51,8 +51,15 @@ class AiImageMemoryService {
     required String generationId,
   }) async {
     try {
-      final callable = _functions.httpsCallable('lockAiImageMemory');
+      // Prefer generateAiImageMemory(mode: lock) — that Cloud Run service already
+      // accepts Firebase Auth. Dedicated lockAiImageMemory can fail with
+      // UNAUTHENTICATED when Cloud Run IAM rejects the ID token.
+      final callable = _functions.httpsCallable(
+        'generateAiImageMemory',
+        options: HttpsCallableOptions(timeout: const Duration(minutes: 1)),
+      );
       final result = await callable.call(<String, dynamic>{
+        'mode': 'lock',
         'peerUid': peerUid,
         'generationId': generationId,
       });
@@ -60,6 +67,7 @@ class AiImageMemoryService {
       return AiImageLockResult(
         generationId: data['generationId'] as String? ?? generationId,
         imageUrl: data['imageUrl'] as String? ?? '',
+        storagePath: data['storagePath'] as String?,
         locked: data['locked'] == true,
       );
     } on FirebaseFunctionsException catch (e) {
@@ -160,9 +168,11 @@ class AiImageLockResult {
     required this.generationId,
     required this.imageUrl,
     required this.locked,
+    this.storagePath,
   });
 
   final String generationId;
   final String imageUrl;
+  final String? storagePath;
   final bool locked;
 }

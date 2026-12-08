@@ -44,9 +44,14 @@ const bucket = () => admin.storage().bucket();
 exports.falKey = (0, params_1.defineSecret)("FAL_KEY");
 /** Backend-controlled cost (never trust the client). */
 exports.IMAGE_GENERATION_TOKEN_COST = 10;
-/** fal-ai/flux-pro/kontext/multi — supports multiple reference image URLs. */
-const FAL_MODEL_ID = "fal-ai/flux-pro/kontext/multi";
+/** Fal FLUX.1 Kontext [max] multi — dual headshot refs + stronger identity adherence. */
+const FAL_MODEL_ID = "fal-ai/flux-pro/kontext/max/multi";
 const FAL_ENDPOINT = `https://fal.run/${FAL_MODEL_ID}`;
+/**
+ * Moderate CFG — strong enough for identity instructions without over-editing faces.
+ * Default on Fal is 3.5; slightly higher improves prompt adherence for dual-identity locks.
+ */
+const FAL_GUIDANCE_SCALE = 4.5;
 function requireAuth(request) {
     if (!request.auth?.uid) {
         throw new https_1.HttpsError("unauthenticated", "Authentication required.");
@@ -79,20 +84,35 @@ function formatEncounterMeta(data) {
     }
     return parts.join(". ");
 }
+/**
+ * Detailed Fumble AI Image prompt: dual identity lock + memory scene.
+ * Person A/B headshots are passed separately as image_urls (Image 1 / Image 2).
+ */
 function buildImagePrompt(input) {
     const memory = input.memory.trim();
     const meta = input.meta.trim();
     const hint = (input.extraHint ?? "").trim();
+    const personA = input.ownerName.trim() || "Person A";
+    const personB = input.peerName.trim() || "Person B";
     return [
-        "Create a single realistic cinematic photograph that recreates a real-life encounter between two people.",
-        `Image 1 is the identity reference for ${input.ownerName} — preserve their exact facial features, hairstyle, and likeness.`,
-        `Image 2 is the identity reference for ${input.peerName} — preserve their exact facial features, hairstyle, and likeness.`,
-        "Both people must appear naturally in the same scene together.",
+        "Create one photorealistic cinematic photograph of two real people meeting in the same scene.",
+        `Use image 1 ONLY as the identity reference for ${personA}.`,
+        `Use image 2 ONLY as the identity reference for ${personB}.`,
+        `Both ${personA} and ${personB} must appear clearly in frame and remain equally recognizable.`,
+        "CRITICAL identity lock for BOTH people: copy face shape, eyes, nose, mouth, skin tone, age, hairline, hairstyle, and facial hair EXACTLY from each reference photo.",
+        "If a reference person is clean-shaven, they MUST stay clean-shaven — do not add a beard, stubble, goatee, or mustache.",
+        "If a reference person has facial hair, keep that exact facial hair; do not remove or restyle it.",
+        "Do not invent new faces, swap identities, blend faces, or replace either person with a celebrity lookalike or stranger.",
+        "Clothing may suit the party/meeting scene, but must not change identity, face, or facial hair.",
+        "Give equal identity fidelity to image 1 and image 2 — never favor one person over the other.",
+        "Use the memory only for scene, setting, action, and mood — never to change who they are.",
         `Encounter memory to depict: ${memory}`,
         meta ? `Encounter context: ${meta}.` : "",
-        hint ? `Additional creative direction from the user: ${hint}` : "",
-        "Natural lighting, authentic body language, photorealistic detail.",
-        "Do not invent unrelated storylines. Do not add text overlays or watermarks.",
+        hint
+            ? `Additional creative direction from the user (must not override identity or facial hair): ${hint}`
+            : "",
+        "Natural lighting, authentic body language, candid documentary feel, no text overlays, no watermarks.",
+        `Final check: image 1 must still look exactly like ${personA}; image 2 must still look exactly like ${personB}, including facial hair presence/absence.`,
     ]
         .filter(Boolean)
         .join(" ");
@@ -123,10 +143,14 @@ async function callFalGenerate(params) {
         body: JSON.stringify({
             prompt: params.prompt,
             image_urls: params.imageUrls,
-            aspect_ratio: "3:4",
+            // Landscape cinematic frame — matches Fumble AI Memory listing/detail UI.
+            aspect_ratio: "16:9",
             num_images: 1,
             output_format: "jpeg",
             safety_tolerance: "2",
+            guidance_scale: FAL_GUIDANCE_SCALE,
+            // Keep off — prompt enhancement can weaken explicit identity locks.
+            enhance_prompt: false,
         }),
     });
     if (!response.ok) {
@@ -203,18 +227,83 @@ async function refundTokens(params) {
         });
     });
 }
+async function lockSucceededGeneration(params) {
+    const { uid, peerUid, generationId } = params;
+    await assertConnectionAccess(uid, peerUid);
+    const generationRef = db
+        .collection("users")
+        .doc(uid)
+        .collection("connections")
+        .doc(peerUid)
+        .collection("aiImageGenerations")
+        .doc(generationId);
+    const genSnap = await generationRef.get();
+    if (!genSnap.exists) {
+        throw new https_1.HttpsError("not-found", "Generation not found.");
+    }
+    const gen = genSnap.data();
+    if (gen.ownerUid !== uid || gen.peerUid !== peerUid) {
+        throw new https_1.HttpsError("permission-denied", "Not your generation.");
+    }
+    if (gen.status !== "succeeded") {
+        throw new https_1.HttpsError("failed-precondition", "Only a completed generation can be locked.");
+    }
+    const imageUrl = String(gen.imageUrl ?? "").trim();
+    const storagePath = String(gen.storagePath ?? "").trim();
+    if (!imageUrl || !storagePath) {
+        throw new https_1.HttpsError("failed-precondition", "Generation has no stored image.");
+    }
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const lockedFields = {
+        aiImageUrl: imageUrl,
+        aiImageStoragePath: storagePath,
+        aiImageGenerationId: generationId,
+        aiImageLockedAt: now,
+        updatedAt: now,
+    };
+    const batch = db.batch();
+    batch.set(db.collection("users").doc(uid).collection("connections").doc(peerUid), lockedFields, { merge: true });
+    batch.set(db.collection("users").doc(peerUid).collection("connections").doc(uid), lockedFields, { merge: true });
+    batch.set(generationRef, {
+        locked: true,
+        lockedAt: now,
+        updatedAt: now,
+    }, { merge: true });
+    await batch.commit();
+    return {
+        ok: true,
+        generationId,
+        imageUrl,
+        storagePath,
+        locked: true,
+    };
+}
 /**
  * Generate an AI Image Memory for a Fumbled connection.
  * Auth + encounter ownership + token reservation are enforced server-side.
+ *
+ * Also accepts `mode: "lock"` so Lock can reuse this Cloud Run service when
+ * `lockAiImageMemory` is blocked by Cloud Run IAM (Firebase ID token rejected).
  */
 exports.generateAiImageMemory = (0, https_1.onCall)({
-    enforceAppCheck: true,
+    // Cloud Run IAM must be public for callable + Firebase Auth; Auth is still
+    // enforced in requireAuth(). TODO(security): re-enable App Check before prod.
+    invoker: "public",
+    enforceAppCheck: false,
     secrets: [exports.falKey],
     timeoutSeconds: 300,
     memory: "1GiB",
 }, async (request) => {
     const uid = requireAuth(request);
     const peerUid = String(request.data?.peerUid ?? "").trim();
+    const mode = String(request.data?.mode ?? "").trim().toLowerCase();
+    if (mode === "lock") {
+        const generationId = String(request.data?.generationId ?? "").trim();
+        if (!generationId) {
+            throw new https_1.HttpsError("invalid-argument", "generationId is required.");
+        }
+        return lockSucceededGeneration({ uid, peerUid, generationId });
+    }
     const extraHint = String(request.data?.extraHint ?? "").trim().slice(0, 500);
     const connection = await assertConnectionAccess(uid, peerUid);
     const memory = String(connection.note ?? "").trim();
@@ -352,65 +441,28 @@ exports.generateAiImageMemory = (0, https_1.onCall)({
  * Lock a successfully generated AI image as the encounter's selected memory.
  * Writes the locked reference onto both users' connection docs (Admin SDK).
  */
-exports.lockAiImageMemory = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.lockAiImageMemory = (0, https_1.onCall)({
+    // Required so Firebase ID tokens are not rejected at Cloud Run IAM.
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+}, async (request) => {
     const uid = requireAuth(request);
     const peerUid = String(request.data?.peerUid ?? "").trim();
     const generationId = String(request.data?.generationId ?? "").trim();
     if (!generationId) {
         throw new https_1.HttpsError("invalid-argument", "generationId is required.");
     }
-    await assertConnectionAccess(uid, peerUid);
-    const generationRef = db
-        .collection("users")
-        .doc(uid)
-        .collection("connections")
-        .doc(peerUid)
-        .collection("aiImageGenerations")
-        .doc(generationId);
-    const genSnap = await generationRef.get();
-    if (!genSnap.exists) {
-        throw new https_1.HttpsError("not-found", "Generation not found.");
-    }
-    const gen = genSnap.data();
-    if (gen.ownerUid !== uid || gen.peerUid !== peerUid) {
-        throw new https_1.HttpsError("permission-denied", "Not your generation.");
-    }
-    if (gen.status !== "succeeded") {
-        throw new https_1.HttpsError("failed-precondition", "Only a completed generation can be locked.");
-    }
-    const imageUrl = String(gen.imageUrl ?? "").trim();
-    const storagePath = String(gen.storagePath ?? "").trim();
-    if (!imageUrl || !storagePath) {
-        throw new https_1.HttpsError("failed-precondition", "Generation has no stored image.");
-    }
-    const now = admin.firestore.FieldValue.serverTimestamp();
-    const lockedFields = {
-        aiImageUrl: imageUrl,
-        aiImageStoragePath: storagePath,
-        aiImageGenerationId: generationId,
-        aiImageLockedAt: now,
-        updatedAt: now,
-    };
-    const batch = db.batch();
-    batch.set(db.collection("users").doc(uid).collection("connections").doc(peerUid), lockedFields, { merge: true });
-    batch.set(db.collection("users").doc(peerUid).collection("connections").doc(uid), lockedFields, { merge: true });
-    batch.set(generationRef, {
-        locked: true,
-        lockedAt: now,
-        updatedAt: now,
-    }, { merge: true });
-    await batch.commit();
-    return {
-        ok: true,
-        generationId,
-        imageUrl,
-        locked: true,
-    };
+    return lockSucceededGeneration({ uid, peerUid, generationId });
 });
 /**
  * Read generation status for the caller's own job.
  */
-exports.getAiImageGenerationStatus = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.getAiImageGenerationStatus = (0, https_1.onCall)({
+    invoker: "public",
+    // TODO(security): re-enable App Check before production.
+    enforceAppCheck: false,
+}, async (request) => {
     const uid = requireAuth(request);
     const peerUid = String(request.data?.peerUid ?? "").trim();
     const generationId = String(request.data?.generationId ?? "").trim();

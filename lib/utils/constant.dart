@@ -182,6 +182,7 @@ abstract final class AppConstant {
   static const String videoPlaysMoment =
       'The video plays this moment back: where you met, when, and what you remember.';
   static const String generate = 'Generate';
+  static const String regenerate = 'Regenerate';
   static const String generating = 'Generating…';
   static const String lockImage = 'Lock Image';
   static const String imageLocked = 'Image locked';
@@ -209,9 +210,6 @@ abstract final class AppConstant {
     'One last pass for a natural look…',
   ];
 
-  /// Temporary media used until real FalAI output is wired.
-  static const String aiTestVideoUrl =
-      'https://github.com/vibeappspro/dummy-data/raw/refs/heads/main/videos/sample-video-portrait-720p.mp4';
   static const List<String> memoryPrompts = [
     'Where did you meet?',
     'What were you doing?',

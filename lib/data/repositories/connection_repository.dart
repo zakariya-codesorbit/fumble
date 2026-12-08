@@ -238,6 +238,55 @@ class ConnectionRepository {
     return true;
   }
 
+  /// Applies a server-locked AI Image Memory onto the local connection row.
+  ///
+  /// Cloud Functions write Firestore; this keeps the list/detail SQLite cache
+  /// (and [watchConnections] stream) in sync by [peerUid] without waiting for
+  /// the next cloud pull.
+  Future<void> applyLockedAiImage({
+    required String ownerUid,
+    required String peerUid,
+    required String imageUrl,
+    required String generationId,
+    String? storagePath,
+    DateTime? lockedAt,
+  }) async {
+    final url = imageUrl.trim();
+    final peer = peerUid.trim();
+    final genId = generationId.trim();
+    if (ownerUid.isEmpty || peer.isEmpty || url.isEmpty || genId.isEmpty) {
+      return;
+    }
+
+    final existing = await _local.loadSingleConnection(
+      ownerUid: ownerUid,
+      peerUid: peer,
+    );
+    if (existing == null) return;
+
+    final now = lockedAt ?? DateTime.now();
+    final updated = existing.copyWith(
+      aiImageUrl: url,
+      aiImageStoragePath: storagePath?.trim().isNotEmpty == true
+          ? storagePath!.trim()
+          : existing.aiImageStoragePath,
+      aiImageGenerationId: genId,
+      aiImageLockedAt: now,
+      updatedAt: now,
+      // Server already wrote Firestore — do not mark pending (AI fields are
+      // not client-writable).
+      syncStatus: SyncStatus.synced,
+    );
+    if (updated.sameContent(existing)) {
+      _changes.add(ownerUid);
+      return;
+    }
+
+    await _local.saveConnection(ownerUid, updated);
+    _changes.add(ownerUid);
+    unawaited(syncConnections(ownerUid));
+  }
+
   /// Merges public-card fields into a locally saved offline connection.
   Future<void> enrichLocalConnection({
     required String ownerUid,

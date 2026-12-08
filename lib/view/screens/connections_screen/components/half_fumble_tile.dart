@@ -17,13 +17,11 @@ class HalfFumbleTile extends StatelessWidget {
     required this.halfFumble,
     this.onTap,
     this.aiImageUrl,
-    this.aiImageAsset = AppIcons.aiPlaceholder,
   });
 
   final HalfFumble halfFumble;
   final VoidCallback? onTap;
   final String? aiImageUrl;
-  final String? aiImageAsset;
 
   String get _statusText {
     switch (halfFumble.status) {
@@ -70,10 +68,8 @@ class HalfFumbleTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConnectionAiMemoryBanner(
-                imageUrl: aiImageUrl,
-                assetPath: aiImageAsset,
-              ),
+              if (aiImageUrl?.trim().isNotEmpty ?? false)
+                ConnectionAiMemoryBanner(imageUrl: aiImageUrl),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
                 child: Column(

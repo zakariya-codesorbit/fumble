@@ -8,46 +8,36 @@ import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 
-/// Landscape Fumble AI generated image at the top of Connection Detail.
+/// Landscape AI Memory hero (16:9) — matches Fal generation aspect ratio.
 class ConnectionAiHeroImage extends StatelessWidget {
   const ConnectionAiHeroImage({
     super.key,
     this.imageUrl,
-    this.assetPath = AppIcons.aiPlaceholder,
-    this.height = 180,
+    this.aspectRatio = 16 / 9,
     this.onTap,
   });
 
   final String? imageUrl;
-  final String? assetPath;
-  final double height;
+
+  /// Fal generates 16:9 cinematic frames by default.
+  final double aspectRatio;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final url = imageUrl?.trim() ?? '';
-    final asset = assetPath?.trim() ?? '';
     final hasNetwork = url.isNotEmpty;
-    final hasAsset = asset.isNotEmpty;
 
     Widget child;
     if (hasNetwork) {
       child = CachedNetworkImage(
         imageUrl: url,
         fit: BoxFit.cover,
+        alignment: Alignment.center,
         width: double.infinity,
-        height: height,
+        height: double.infinity,
         placeholder: (_, _) => const _AiImagePlaceholder(),
-        errorWidget: (_, _, _) => hasAsset
-            ? Image.asset(asset, fit: BoxFit.cover)
-            : const _AiImagePlaceholder(),
-      );
-    } else if (hasAsset) {
-      child = Image.asset(
-        asset,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: height,
+        errorWidget: (_, _, _) => const _AiImagePlaceholder(),
       );
     } else {
       child = const _AiImagePlaceholder();
@@ -59,7 +49,6 @@ class ConnectionAiHeroImage extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Ink(
-          height: height,
           width: double.infinity,
           decoration: BoxDecoration(
             color: AppColors.surface,
@@ -68,7 +57,10 @@ class ConnectionAiHeroImage extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14.5),
-            child: child,
+            child: AspectRatio(
+              aspectRatio: aspectRatio,
+              child: child,
+            ),
           ),
         ),
       ),

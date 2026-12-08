@@ -10,7 +10,9 @@ class AppCheckService {
   AppCheckService._();
   static final AppCheckService instance = AppCheckService._();
 
-  static const bool enabled = true;
+  /// Temporarily off so local/dev builds are not blocked by App Check.
+  /// Re-enable before production and re-set `enforceAppCheck: true` on callables.
+  static const bool enabled = false;
 
   Future<void> initialize() async {
     if (!enabled) {

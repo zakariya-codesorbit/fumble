@@ -5,7 +5,6 @@ import 'package:fumble/core/navigation/app_routes.dart';
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/playground_adventure.dart';
-import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/screens/connections_screen/fumble_playground_detail_screen.dart';
@@ -117,7 +116,7 @@ class _PlaygroundCard extends StatelessWidget {
                     placeholder: (_, _) =>
                         const ColoredBox(color: AppColors.surfaceElevated),
                     errorWidget: (_, _, _) =>
-                        Image.asset(AppIcons.aiPlaceholder, fit: BoxFit.cover),
+                        const ColoredBox(color: AppColors.surfaceElevated),
                   ),
                 ),
               ),
