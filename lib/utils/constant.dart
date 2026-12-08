@@ -265,6 +265,19 @@ abstract final class AppConstant {
   static const String whileYouWait2Fumble = 'WHILE YOU WAIT 2 FUMBLE';
   static const String wait2CaptureHint =
       'Capture a 5 to 8 second vertical video of a moment — travels, a night out, whatever you want to remember until it becomes a Fumble.';
+  static const String wait2TypeItOrSayIt = 'TYPE IT OR SAY IT IN ONE GO';
+  static const String wait2ThreeThingsHint =
+      'Three things are needed: where you are, who should be in the video, and what you are doing.';
+  static const String wait2WhereTheyAre = 'WHERE THEY ARE';
+  static const String wait2WhosIncluded = "WHO'S INCLUDED";
+  static const String wait2WhatYouAreDoing = 'WHAT YOU ARE DOING';
+  static const String wait2PromptHint =
+      "e.g. I'm in Italy on my trip, just me on screen, sightseeing and exploring the old streets.";
+  static const String wait2WordCountLabel = 'words';
+  static const int wait2MaxWords = 45;
+  static const String wait2ReferenceGallery = 'REFERENCE GALLERY';
+  static const String wait2AddReferenceImages = 'Add reference images';
+  static const String wait2RecordVideoMemory = 'Record your video memory';
   static const String wait2WhoOrWhat = 'Who or what?';
   static const String wait2Where = 'Where?';
   static const String wait2WhatHappened =
@@ -275,9 +288,20 @@ abstract final class AppConstant {
   static const String generateVideoMemory = 'Generate Video Memory';
   static const String wait2SampleTitle = 'Italy Trip';
   static const String wait2SampleLocation = 'Milan, italy';
-  static const String wait2SampleCaption = '“Business trip but had fun.”';
+  static const String wait2SampleCaption = '“Im in Italy enjoying my trip.”';
+  static const String wait2SampleDate = '8 July 2026';
+  static const String wait2SampleTime = '4:47';
   static const String wait2PresetComingSoon =
       'Preset videos are coming soon.';
+  static const String wait2PresetVideosTitle = 'PRESET VIDEOS';
+  static const String wait2PresetVideosHint =
+      "We already know you. Pick a scene and we'll make the video for you — no camera, no upload.";
+  static const String wait2VideoOptions = 'Video options';
+  static const String wait2Download = 'Download';
+  static const String wait2PlaybackSpeed = 'Playback speed';
+  static const String wait2PictureInPicture = 'Picture-in-Picture';
+  static const String wait2ComingSoon = 'Coming soon.';
+  static String wait2WordCount(int count) => '$count/$wait2MaxWords words';
   static const String fumblePlaygroundComingSoon =
       'Fumble Playground is coming soon.';
   static const String fumblePlaygroundEyebrow = 'FUMBLE PLAYGROUND';
