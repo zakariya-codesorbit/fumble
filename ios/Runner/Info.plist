@@ -43,6 +43,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<key>NSContactsUsageDescription</key>
+	<string>Fumble can save a new contact with the name and phone number from someone you just Fumbled, if you choose to add them.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Fumble uses the camera to scan Fumble QR codes when you meet someone and to take your profile photo for your Fumble card.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

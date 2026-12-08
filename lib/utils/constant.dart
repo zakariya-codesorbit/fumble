@@ -549,6 +549,18 @@ abstract final class AppConstant {
   static const String profileUpdated = 'Profile updated';
   static const String cannotFumbleSelf = 'You can\'t fumble yourself';
   static const String alreadyConnected = 'You\'re already connected';
+  static String addToContactsTitle(String name) => 'Add $name to Contacts?';
+  static const String addToContactsWithPhoneDesc =
+      'Save their name and phone number to your phone contacts. You can skip this anytime.';
+  static const String addToContactsNameOnlyDesc =
+      'Save their name to your phone contacts. A phone number wasn’t shared for this Fumble.';
+  static const String addToContactsCta = 'Add to Contacts';
+  static const String addToContactsSuccess = 'Saved to your contacts.';
+  static const String contactsPermissionTitle = 'Contacts access needed';
+  static const String contactsPermissionDesc =
+      'Fumble needs Contacts permission to save someone you just Fumbled. Open Settings and allow Contacts for Fumble.';
+  static const String addToContactsFailed =
+      'Could not save this contact. Please try again.';
   static const String connectionCreated = 'Connection created';
 
   static const String authEmailInUse =

@@ -42,6 +42,7 @@ class _FumblePreviewScreenState extends ConsumerState<FumblePreviewScreen> {
   var _editingLocation = false;
   var _locationSeeded = false;
   var _listening = false;
+  var _contactsOfferStarted = false;
   FumbleLocation? _mapLocation;
   /// Baseline after scanner GPS auto-fill — Done enables when user edits.
   var _baselineLocation = '';
@@ -71,7 +72,21 @@ class _FumblePreviewScreenState extends ConsumerState<FumblePreviewScreen> {
       if (!mounted) return;
       unawaited(FumblePreviewActions.loadDetails(ref));
       unawaited(_resolveMeetingPlace());
+      _maybeOfferAddToContacts();
     });
+  }
+
+  void _maybeOfferAddToContacts() {
+    if (_contactsOfferStarted || !mounted) return;
+    final saved = ref.read(fumbleNotifierProvider).connectionSaved;
+    if (!saved) return;
+    _contactsOfferStarted = true;
+    unawaited(
+      FumblePreviewActions.offerAddToDeviceContacts(
+        context: context,
+        ref: ref,
+      ),
+    );
   }
 
   Future<void> _resolveMeetingPlace() async {
@@ -161,17 +176,19 @@ class _FumblePreviewScreenState extends ConsumerState<FumblePreviewScreen> {
     }
 
     ref.listen(fumbleNotifierProvider, (previous, next) {
-      if (_locationSeeded) return;
-      // Retry scanner GPS once preview/connection is ready.
       final peerChanged =
           previous?.preview?.peerUid != next.preview?.peerUid;
       final enriched = !(previous?.preview?.enriched ?? false) &&
           (next.preview?.enriched ?? false);
       final connected =
           !(previous?.connectionSaved ?? false) && next.connectionSaved;
-      if (peerChanged || enriched || connected) {
+
+      if (!_locationSeeded && (peerChanged || enriched || connected)) {
         unawaited(_resolveMeetingPlace());
       }
+
+      // After connection succeeds, offer saving name (+ phone if shared).
+      if (connected) _maybeOfferAddToContacts();
     });
 
     final showDetails = _online && preview.enriched;

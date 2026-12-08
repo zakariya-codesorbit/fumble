@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:fumble/data/models/fumble_preview.dart';
 import 'package:fumble/data/repositories/fumble_code_repository.dart';
+import 'package:fumble/services/contacts/device_contact_service.dart';
 import 'package:fumble/services/location/fumble_location_service.dart';
 import 'package:fumble/services/network/connection_manager.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
@@ -119,6 +123,113 @@ abstract final class FumblePreviewActions {
 
   static Future<void> stopVoiceMemory(WidgetRef ref) async {
     await ref.read(voiceMemoryServiceProvider).stop();
+  }
+
+  /// After a successful Fumble, offer to save name (+ phone if shared).
+  ///
+  /// Waits briefly for online enrichment so phone can appear before the prompt.
+  static Future<void> offerAddToDeviceContacts({
+    required BuildContext context,
+    required WidgetRef ref,
+  }) async {
+    var preview = await _waitForContactablePreview(ref);
+    if (!context.mounted || preview == null) return;
+
+    final name = preview.name.trim();
+    if (name.isEmpty) return;
+
+    final contactPreview = preview;
+    final hasPhone = contactPreview.hasPhone;
+    final display =
+        contactPreview.firstName.isNotEmpty ? contactPreview.firstName : name;
+
+    await SettingActions.showConfirmSheet(
+      context: context,
+      title: AppConstant.addToContactsTitle(display),
+      description: hasPhone
+          ? AppConstant.addToContactsWithPhoneDesc
+          : AppConstant.addToContactsNameOnlyDesc,
+      primaryCta: AppConstant.addToContactsCta,
+      destructive: false,
+      onPrimaryTap: () {
+        unawaited(
+          _saveDeviceContact(
+            context: context,
+            preview: contactPreview,
+          ),
+        );
+      },
+    );
+  }
+
+  static Future<FumblePreview?> _waitForContactablePreview(
+    WidgetRef ref,
+  ) async {
+    final initial = ref.read(fumbleNotifierProvider);
+    if (!initial.connectionSaved) return null;
+    var preview = initial.preview;
+    if (preview == null || !preview.isResolved) return null;
+
+    final peerUid = preview.peerUid;
+    if (ConnectionManager().isConnected &&
+        !preview.enriched &&
+        initial.isLoadingPreview) {
+      final deadline = DateTime.now().add(const Duration(seconds: 4));
+      while (DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        final state = ref.read(fumbleNotifierProvider);
+        if (state.preview?.peerUid != peerUid || !state.connectionSaved) {
+          return null;
+        }
+        preview = state.preview;
+        if (preview == null) return null;
+        if (preview.enriched || !state.isLoadingPreview) break;
+      }
+    }
+
+    final latest = ref.read(fumbleNotifierProvider);
+    if (!latest.connectionSaved) return null;
+    if (latest.preview?.peerUid != peerUid) return null;
+    return latest.preview;
+  }
+
+  static Future<void> _saveDeviceContact({
+    required BuildContext context,
+    required FumblePreview preview,
+  }) async {
+    const contacts = DeviceContactService();
+    final permission = await contacts.ensurePermission();
+    if (!context.mounted) return;
+
+    if (permission == ContactPermissionResult.permanentlyDenied) {
+      await SettingActions.showConfirmSheet(
+        context: context,
+        title: AppConstant.contactsPermissionTitle,
+        description: AppConstant.contactsPermissionDesc,
+        primaryCta: AppConstant.openSettings,
+        destructive: false,
+        onPrimaryTap: openAppSettings,
+      );
+      return;
+    }
+    if (permission != ContactPermissionResult.granted) {
+      showAppToast(AppConstant.contactsPermissionDesc, isError: true);
+      return;
+    }
+
+    try {
+      await contacts.saveFumbleContact(
+        name: preview.name,
+        phone: preview.phone,
+        email: preview.email,
+      );
+      if (!context.mounted) return;
+      showAppToast(AppConstant.addToContactsSuccess);
+    } catch (e, st) {
+      debugPrint('[DeviceContact] save failed: $e\n$st');
+      if (!context.mounted) return;
+      showAppToast(AppConstant.addToContactsFailed, isError: true);
+    }
   }
 
   /// Meeting place for the preview location field + map pin.
