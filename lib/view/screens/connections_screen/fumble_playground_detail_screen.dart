@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/connection.dart';
+import 'package:fumble/data/models/half_fumble.dart';
 import 'package:fumble/data/models/playground_adventure.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
@@ -40,6 +41,19 @@ class _ThreadComment {
   final String? photoUrl;
 }
 
+/// Fumbled + Half Fumble contacts shown in the playground picker (Base44).
+class _PickerPerson {
+  const _PickerPerson({
+    required this.id,
+    required this.name,
+    this.photoUrl,
+  });
+
+  final String id;
+  final String name;
+  final String? photoUrl;
+}
+
 class FumblePlaygroundDetailScreen extends ConsumerStatefulWidget {
   const FumblePlaygroundDetailScreen({super.key, required this.adventureId});
 
@@ -52,7 +66,7 @@ class FumblePlaygroundDetailScreen extends ConsumerStatefulWidget {
 
 class _FumblePlaygroundDetailScreenState
     extends ConsumerState<FumblePlaygroundDetailScreen> {
-  String? _selectedPeerUid;
+  String? _selectedId;
   final _commentController = TextEditingController();
   late final List<_ThreadComment> _comments;
 
@@ -94,6 +108,38 @@ class _FumblePlaygroundDetailScreenState
     });
   }
 
+  List<_PickerPerson> _pickerPeople({
+    required List<Connection> connections,
+    required List<HalfFumble> halfFumbles,
+  }) {
+    final people = <_PickerPerson>[
+      for (final c in connections)
+        _PickerPerson(
+          id: 'c:${c.peerUid}',
+          name: c.name,
+          photoUrl: c.photoUrl,
+        ),
+      for (final h in halfFumbles)
+        if (h.status.isActive || h.status == HalfFumbleStatus.fumbled)
+          _PickerPerson(
+            id: 'h:${h.id}',
+            name: h.name,
+            photoUrl: h.photoUrl,
+          ),
+    ];
+    // Design QA: always append Base44-style dummy contacts not already present.
+    final seen = {
+      for (final p in people) p.name.trim().toLowerCase(),
+    };
+    for (final dummy in _demoPickerPeople) {
+      final key = dummy.name.trim().toLowerCase();
+      if (seen.contains(key)) continue;
+      people.add(dummy);
+      seen.add(key);
+    }
+    return people;
+  }
+
   @override
   Widget build(BuildContext context) {
     final adventure =
@@ -101,12 +147,18 @@ class _FumblePlaygroundDetailScreenState
         PlaygroundAdventures.all.first;
     final connections =
         ref.watch(connectionsProvider).valueOrNull ?? const <Connection>[];
+    final halfFumbles =
+        ref.watch(halfFumblesProvider).valueOrNull ?? const <HalfFumble>[];
+    final people = _pickerPeople(
+      connections: connections,
+      halfFumbles: halfFumbles,
+    );
     final aiCoins =
         ref.watch(currentUserProfileProvider).valueOrNull?.aiCoins ?? 0;
-    Connection? selected;
-    for (final c in connections) {
-      if (c.peerUid == _selectedPeerUid) {
-        selected = c;
+    _PickerPerson? selected;
+    for (final p in people) {
+      if (p.id == _selectedId) {
+        selected = p;
         break;
       }
     }
@@ -117,12 +169,13 @@ class _FumblePlaygroundDetailScreenState
     return BaseScreenWidget(
       builder: (context) => ScaffoldContent(
         appBar: AppAppBar(
+          // Base44: text-xl font-bold uppercase tracking-tight
           title: adventure.title,
           showBack: true,
           onBack: pop,
           headingBelowActions: true,
-          titleFontSize: 18,
-          titleFontWeight: AppStyle.w800,
+          titleFontSize: 20,
+          titleFontWeight: AppStyle.w700,
           actions: [
             AiCoinsBadge(
               count: aiCoins,
@@ -132,12 +185,12 @@ class _FumblePlaygroundDetailScreenState
         ),
         body: Stack(
           children: [
-            // Base44: faded adventure art behind the picker.
+            // Base44: absolute inset-x-0 top-0 h-64 opacity-30 + gradient
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              height: 220,
+              height: 256,
               child: IgnorePointer(
                 child: Stack(
                   fit: StackFit.expand,
@@ -168,106 +221,75 @@ class _FumblePlaygroundDetailScreenState
                 ),
               ),
             ),
+            // Horizontal 20 only — matches THE THREAD / picker / actions edges
             ListView(
-              padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 28.h),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
               children: [
+                const SizedBox(height: 16),
                 AppConstant.whoAreYouFumblingWith.toText(
                   color: AppColors.primary,
                   fontSize: 12,
                   fontWeight: AppStyle.w700,
-                  letterSpacing: 1.4,
+                  letterSpacing: 1.68,
                   textAlign: TextAlign.start,
                 ),
-                14.height,
+                const SizedBox(height: 12),
                 _FumblePickerGrid(
-                  connections: connections,
-                  selectedPeerUid: _selectedPeerUid,
-                  onSelect: (peerUid) =>
-                      setState(() => _selectedPeerUid = peerUid),
+                  people: people,
+                  selectedId: _selectedId,
+                  onSelect: (id) => setState(() => _selectedId = id),
                 ),
-                28.height,
-                Center(
-                  child: _SelectedFumbleAvatar(connection: selected),
-                ),
-                10.height,
-                selectedLabel.toText(
-                  color: AppColors.textPrimary,
-                  fontSize: 17,
-                  fontWeight: AppStyle.w700,
-                  textAlign: TextAlign.center,
-                ),
-                18.height,
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 320),
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: canGenerate ? _comingSoon : null,
-                            style: ElevatedButton.styleFrom(
-                              elevation: 0,
-                              backgroundColor: AppColors.primaryMuted,
-                              disabledBackgroundColor: AppColors.primaryMuted
-                                  .withValues(alpha: 0.40),
-                              foregroundColor: AppColors.onPrimary,
-                              disabledForegroundColor: AppColors.onPrimary
-                                  .withValues(alpha: 0.55),
-                              minimumSize: Size(0, 46.h),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 28.w,
-                                vertical: 14.h,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppStyle.radiusPill,
-                                ),
-                              ),
-                            ),
-                            child: AppConstant.generateAdventure.toText(
-                              color: AppColors.onPrimary,
-                              fontSize: 12,
-                              fontWeight: AppStyle.w700,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                        ),
-                        12.height,
-                        // Base44: rounded-2xl border border-[#D9A52A]/30
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: AppColors.primaryMuted.withValues(
-                                alpha: 0.30,
-                              ),
-                            ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: AiTestVideoPlayer(
-                            url: adventure.videoUrl,
-                            posterImageUrl: adventure.imageUrl,
-                            aspectRatio: 3 / 4,
-                            fit: BoxFit.contain,
-                            backgroundColor: AppColors.background,
-                            borderRadius: BorderRadius.circular(15),
-                            showBorder: false,
-                          ),
-                        ),
-                        12.height,
-                        _ShareWithFumbleButton(onTap: _comingSoon),
-                      ],
+                // Base44: mt-7 flex flex-col items-center gap-3
+                const SizedBox(height: 28),
+                Column(
+                  children: [
+                    _SelectedFumbleAvatar(person: selected),
+                    const SizedBox(height: 12),
+                    selectedLabel.toText(
+                      color: AppColors.textPrimary,
+                      fontSize: 18,
+                      fontWeight: AppStyle.w700,
+                      textAlign: TextAlign.center,
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    _GenerateAdventureButton(
+                      enabled: canGenerate,
+                      onPressed: canGenerate ? _comingSoon : null,
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: AppColors.primaryMuted.withValues(
+                            alpha: 0.30,
+                          ),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: AiTestVideoPlayer(
+                        url: adventure.videoUrl,
+                        posterImageUrl: adventure.imageUrl,
+                        aspectRatio: 9 / 16,
+                        fit: BoxFit.cover,
+                        backgroundColor: AppColors.background,
+                        borderRadius: BorderRadius.circular(15),
+                        showBorder: false,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _ShareWithFumbleButton(onTap: _comingSoon),
+                  ],
                 ),
-                24.height,
+                // Same 20 edge padding as picker + actions
+                const SizedBox(height: 32),
                 _ThreadCard(
                   comments: _comments,
                   controller: _commentController,
                   onPost: _postComment,
                 ),
+                const SizedBox(height: 24),
               ],
             ),
           ],
@@ -293,20 +315,55 @@ List<_ThreadComment> _demoCommentsFor(String adventureId) {
   ];
 }
 
+/// Base44 playground picker contacts — for layout/design checks.
+const _demoPickerPeople = <_PickerPerson>[
+  _PickerPerson(id: 'demo:sarah', name: 'Sarah Johnson'),
+  _PickerPerson(
+    id: 'demo:jason',
+    name: 'Jason Williams',
+    photoUrl:
+        'https://media.base44.com/images/public/6a789d07ec305ded14034c10/3b00b8c25_SunnyCoastalSelfiewithPalms1.png',
+  ),
+  _PickerPerson(id: 'demo:latoya', name: 'Latoya Watkins'),
+  _PickerPerson(
+    id: 'demo:oliver',
+    name: 'Oliver Mann',
+    photoUrl:
+        'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/d9383b940_1000174189.jpg',
+  ),
+  _PickerPerson(
+    id: 'demo:shirley',
+    name: 'Shirley Friedman',
+    photoUrl:
+        'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/41074dd35896c1cb6afe7ebc11ab9982_shirley-friedman.png',
+  ),
+  _PickerPerson(
+    id: 'demo:david',
+    name: 'David Kim',
+    photoUrl:
+        'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/06fcb3b50_david-kim.png',
+  ),
+  _PickerPerson(
+    id: 'demo:marcus',
+    name: 'Marcus Lee',
+    photoUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e',
+  ),
+];
+
 class _FumblePickerGrid extends StatelessWidget {
   const _FumblePickerGrid({
-    required this.connections,
-    required this.selectedPeerUid,
+    required this.people,
+    required this.selectedId,
     required this.onSelect,
   });
 
-  final List<Connection> connections;
-  final String? selectedPeerUid;
+  final List<_PickerPerson> people;
+  final String? selectedId;
   final ValueChanged<String> onSelect;
 
   @override
   Widget build(BuildContext context) {
-    if (connections.isEmpty) {
+    if (people.isEmpty) {
       return AppConstant.pickAFumbleAbove.toText(
         color: AppColors.textSecondary,
         fontSize: 13,
@@ -315,25 +372,25 @@ class _FumblePickerGrid extends StatelessWidget {
       );
     }
 
-    // Base44: grid grid-cols-3 gap-3
+    // Base44: grid grid-cols-3 gap-3 — cards ~103×112
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: connections.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+      itemCount: people.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
-        crossAxisSpacing: 12.w,
-        mainAxisSpacing: 12.h,
-        childAspectRatio: 0.82,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+        childAspectRatio: 0.92,
       ),
       itemBuilder: (context, index) {
-        final connection = connections[index];
-        final selected = connection.peerUid == selectedPeerUid;
+        final person = people[index];
+        final selected = person.id == selectedId;
         return _FumblePickCard(
-          name: connection.name,
-          photoUrl: connection.photoUrl,
+          name: person.name,
+          photoUrl: person.photoUrl,
           selected: selected,
-          onTap: () => onSelect(connection.peerUid),
+          onTap: () => onSelect(person.id),
         );
       },
     );
@@ -355,8 +412,7 @@ class _FumblePickCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Base44 selected: border-[#D9A52A] bg-[#D9A52A]/10
-    // idle: border-white/10
+    // Base44: rounded-2xl border p-3; selected border-[#D9A52A] bg-[#D9A52A]/10
     return Material(
       color: AppColors.clear,
       borderRadius: BorderRadius.circular(16),
@@ -364,7 +420,7 @@ class _FumblePickCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Ink(
-          padding: EdgeInsets.fromLTRB(8.w, 12.h, 8.w, 10.h),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: selected
                 ? AppColors.primaryMuted.withValues(alpha: 0.10)
@@ -374,10 +430,10 @@ class _FumblePickCard extends StatelessWidget {
               color: selected
                   ? AppColors.primaryMuted
                   : AppColors.textPrimary.withValues(alpha: 0.10),
-              width: selected ? 1.4 : 1,
             ),
           ),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if ((photoUrl ?? '').trim().isEmpty)
                 Container(
@@ -396,16 +452,14 @@ class _FumblePickCard extends StatelessWidget {
                 )
               else
                 ProfileAvatar(photoUrl: photoUrl, name: name, size: 64),
-              8.height,
-              Expanded(
-                child: name.toText(
-                  color: AppColors.textPrimary,
-                  fontSize: 12,
-                  fontWeight: AppStyle.w600,
-                  textAlign: TextAlign.center,
-                  maxLine: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              const SizedBox(height: 8),
+              name.toText(
+                color: AppColors.textPrimary,
+                fontSize: 12,
+                fontWeight: AppStyle.w600,
+                textAlign: TextAlign.center,
+                maxLine: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
@@ -416,14 +470,15 @@ class _FumblePickCard extends StatelessWidget {
 }
 
 class _SelectedFumbleAvatar extends StatelessWidget {
-  const _SelectedFumbleAvatar({this.connection});
+  const _SelectedFumbleAvatar({this.person});
 
-  final Connection? connection;
+  final _PickerPerson? person;
 
   @override
   Widget build(BuildContext context) {
+    // Base44: h-24 w-24 border-2 border-[#D9A52A]
     const size = 96.0;
-    final hasPhoto = (connection?.photoUrl ?? '').trim().isNotEmpty;
+    final hasPhoto = (person?.photoUrl ?? '').trim().isNotEmpty;
     return Container(
       width: size,
       height: size,
@@ -431,7 +486,7 @@ class _SelectedFumbleAvatar extends StatelessWidget {
         shape: BoxShape.circle,
         color: AppColors.primary.withValues(alpha: 0.15),
         border: Border.all(
-          color: connection == null
+          color: person == null
               ? AppColors.primary.withValues(alpha: 0.45)
               : AppColors.primaryMuted,
           width: 2,
@@ -439,17 +494,59 @@ class _SelectedFumbleAvatar extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
-      child: connection == null || !hasPhoto
+      child: person == null || !hasPhoto
           ? const Icon(
               AppIcons.person,
               color: AppColors.primary,
               size: 40,
             )
           : ProfileAvatar(
-              photoUrl: connection!.photoUrl,
-              name: connection!.name,
+              photoUrl: person!.photoUrl,
+              name: person!.name,
               size: size - 4,
             ),
+    );
+  }
+}
+
+class _GenerateAdventureButton extends StatelessWidget {
+  const _GenerateAdventureButton({
+    required this.enabled,
+    this.onPressed,
+  });
+
+  final bool enabled;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    // Base44: w-full max-w-xs rounded-full bg-[#D9A52A] px-6 py-3
+    // text-xs font-bold uppercase tracking-[.12em] text-black
+    const labelColor = Color(0xFF000000);
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: enabled
+            ? AppColors.primaryMuted
+            : AppColors.primaryMuted.withValues(alpha: 0.40),
+        borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+        child: InkWell(
+          onTap: enabled ? onPressed : null,
+          borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: AppConstant.generateAdventure.toText(
+              color: enabled
+                  ? labelColor
+                  : labelColor.withValues(alpha: 0.55),
+              fontSize: 12,
+              fontWeight: AppStyle.w700,
+              letterSpacing: 1.44,
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -461,6 +558,8 @@ class _ShareWithFumbleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Base44: max-w-xs rounded-full border border-[#D9A52A]/50 px-6 py-3
+    // text-xs font-bold uppercase tracking-[.12em] text-[#D9A52A]
     return Material(
       color: AppColors.clear,
       borderRadius: BorderRadius.circular(AppStyle.radiusPill),
@@ -469,12 +568,11 @@ class _ShareWithFumbleButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppStyle.radiusPill),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppStyle.radiusPill),
             border: Border.all(
               color: AppColors.primaryMuted.withValues(alpha: 0.50),
-              width: 1.2,
             ),
           ),
           child: Row(
@@ -482,7 +580,7 @@ class _ShareWithFumbleButton extends StatelessWidget {
             children: [
               const Icon(
                 AppIcons.share,
-                size: 18,
+                size: 16,
                 color: AppColors.primaryMuted,
               ),
               8.width,
@@ -490,7 +588,7 @@ class _ShareWithFumbleButton extends StatelessWidget {
                 color: AppColors.primaryMuted,
                 fontSize: 12,
                 fontWeight: AppStyle.w700,
-                letterSpacing: 1.2,
+                letterSpacing: 1.44,
               ),
             ],
           ),
@@ -531,15 +629,15 @@ class _ThreadCard extends StatelessWidget {
             color: AppColors.primary,
             fontSize: 12,
             fontWeight: AppStyle.w700,
-            letterSpacing: 1.4,
+            letterSpacing: 1.68,
           ),
-          4.height,
+          const SizedBox(height: 4),
           AppConstant.playgroundThreadHint.toText(
             color: AppColors.textSecondary,
             fontSize: 12,
             fontWeight: AppStyle.w400,
           ),
-          12.height,
+          const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -556,9 +654,10 @@ class _ThreadCard extends StatelessWidget {
                   cursorColor: AppColors.primaryMuted,
                   decoration: InputDecoration(
                     hintText: AppConstant.playgroundCommentHint,
-                    hintStyle: const TextStyle(
+                    hintStyle: TextStyle(
                       color: AppColors.textDisabled,
                       fontSize: 14,
+                      fontFamily: AppStyle.fontFamily,
                     ),
                     filled: true,
                     fillColor: AppColors.background,
@@ -581,11 +680,12 @@ class _ThreadCard extends StatelessWidget {
                   ),
                 ),
               ),
-              8.width,
+              const SizedBox(width: 8),
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: controller,
                 builder: (context, value, _) {
                   final enabled = value.text.trim().isNotEmpty;
+                  // Base44: h-11 w-11 + lucide-send h-4 w-4 (16)
                   return Material(
                     color: enabled
                         ? AppColors.primaryMuted
@@ -597,10 +697,12 @@ class _ThreadCard extends StatelessWidget {
                       child: const SizedBox(
                         width: 44,
                         height: 44,
-                        child: Icon(
-                          AppIcons.send,
-                          color: AppColors.onPrimary,
-                          size: 18,
+                        child: Center(
+                          child: Icon(
+                            Icons.send_outlined,
+                            color: Color(0xFF000000),
+                            size: 16,
+                          ),
                         ),
                       ),
                     ),
@@ -609,7 +711,7 @@ class _ThreadCard extends StatelessWidget {
               ),
             ],
           ),
-          16.height,
+          const SizedBox(height: 16),
           if (comments.isEmpty)
             AppConstant.playgroundNoComments.toText(
               color: AppColors.textSecondary,
@@ -618,7 +720,7 @@ class _ThreadCard extends StatelessWidget {
             )
           else
             for (var i = 0; i < comments.length; i++) ...[
-              if (i > 0) 14.height,
+              if (i > 0) const SizedBox(height: 16),
               _ThreadCommentTile(comment: comments[i]),
             ],
         ],
@@ -634,6 +736,8 @@ class _ThreadCommentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Base44: flex gap-3; avatar h-9 w-9
+    // name+date: items-baseline gap-2; date text-[11px] text-[#808080]
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -642,14 +746,16 @@ class _ThreadCommentTile extends StatelessWidget {
           name: comment.name,
           size: 36,
         ),
-        10.width,
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Expanded(
+                  Flexible(
                     child: comment.name.toText(
                       color: AppColors.textPrimary,
                       fontSize: 13,
@@ -658,14 +764,15 @@ class _ThreadCommentTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   comment.dateLabel.toText(
-                    color: AppColors.textSecondary,
+                    color: const Color(0xFF808080),
                     fontSize: 11,
-                    fontWeight: AppStyle.w500,
+                    fontWeight: AppStyle.w400,
                   ),
                 ],
               ),
-              2.height,
+              const SizedBox(height: 2),
               comment.body.toText(
                 color: AppColors.textPrimary.withValues(alpha: 0.85),
                 fontSize: 14,
