@@ -644,7 +644,7 @@ class _ConnectionsTabs extends StatelessWidget {
                               child: Center(
                                 child: _tabLabel(_tabs[i].$2).toText(
                                   // Base44: text-[10px] font-bold tracking-[.08em]
-                                  fontSize: 10,
+                                  fontSize: 8,
                                   fontWeight: AppStyle.w700,
                                   letterSpacing: 0.8,
                                   textAlign: TextAlign.center,

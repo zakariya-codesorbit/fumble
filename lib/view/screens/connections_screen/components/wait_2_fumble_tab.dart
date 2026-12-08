@@ -2,10 +2,14 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:fumble/core/navigation/app_routes.dart';
+import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
+import 'package:fumble/data/models/wait2_preset.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/view/screens/connections_screen/wait2_preset_detail_screen.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
@@ -14,18 +18,6 @@ import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
 enum _Wait2Mode { makeYourOwn, presetVideos }
 
 enum _MediaSource { fromGallery, generateWithAi }
-
-class _PresetScene {
-  const _PresetScene({
-    required this.title,
-    required this.tag,
-    required this.imageUrl,
-  });
-
-  final String title;
-  final String tag;
-  final String imageUrl;
-}
 
 /// Public Base44 Wait 2 Fumble demo media (UI reference).
 abstract final class _Wait2DemoMedia {
@@ -51,29 +43,6 @@ abstract final class _Wait2DemoMedia {
     (
       url: 'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/cfe7ead089113dd3191092771f2a883c_italy-reference-4.png',
       alt: 'The Leaning Tower of Pisa',
-    ),
-  ];
-
-  static const presets = <_PresetScene>[
-    _PresetScene(
-      title: 'DEFIANT BOXER',
-      tag: 'ACTION',
-      imageUrl: 'https://media.base44.com/images/public/6a789d07ec305ded14034c10/b9ac945df_generated_image.png/v1/fill/w_400,h_300,al_c,q_90,enc_webp,quality_auto/b9ac945df_generated_image.webp',
-    ),
-    _PresetScene(
-      title: 'PUPPY ATTACK',
-      tag: 'COMEDY',
-      imageUrl: 'https://media.base44.com/images/public/6a789d07ec305ded14034c10/8a59b52bb_generated_image.png/v1/fill/w_400,h_300,al_c,q_90,enc_webp,quality_auto/8a59b52bb_generated_image.webp',
-    ),
-    _PresetScene(
-      title: 'THE LONE COWBOY',
-      tag: 'ADVENTURE',
-      imageUrl: 'https://media.base44.com/images/public/6a789d07ec305ded14034c10/5385cb0df_generated_image.png/v1/fill/w_400,h_300,al_c,q_90,enc_webp,quality_auto/5385cb0df_generated_image.webp',
-    ),
-    _PresetScene(
-      title: 'FLAMENGO DANCER',
-      tag: 'CARNIVAL',
-      imageUrl: 'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/4038b7070_flamengo-carnival-dancer.png',
     ),
   ];
 }
@@ -186,7 +155,12 @@ class _Wait2FumbleTabState extends State<Wait2FumbleTab> {
             onNext: () => _goToVideo(_sampleIndex + 1),
           ),
         ] else
-          _PresetVideosCard(onPresetTap: (_) => _comingSoon()),
+          _PresetVideosCard(
+            onPresetTap: (preset) => push(
+              AppRoutes.wait2PresetDetail,
+              arguments: Wait2PresetDetailArgs(presetId: preset.id),
+            ),
+          ),
       ],
     );
   }
@@ -283,9 +257,15 @@ class _MakeYourOwnCard extends StatelessWidget {
               compact: true,
             ),
             12.height,
+            // Base44: From gallery → "Generate Video Memory" (video icon)
+            // GENERATE WITH AI → "Generate image" (sparkles)
             _OutlinedActionButton(
-              label: AppConstant.generateVideoMemory,
-              icon: AppIcons.videocam,
+              label: mediaSource == _MediaSource.generateWithAi
+                  ? AppConstant.wait2GenerateImage
+                  : AppConstant.generateVideoMemory,
+              icon: mediaSource == _MediaSource.generateWithAi
+                  ? AppIcons.autoAwesome
+                  : AppIcons.videocam,
               onTap: onGenerateVideo,
             ),
           ],
@@ -802,7 +782,7 @@ class _Wait2PreviewCard extends StatelessWidget {
 class _PresetVideosCard extends StatelessWidget {
   const _PresetVideosCard({required this.onPresetTap});
 
-  final ValueChanged<_PresetScene> onPresetTap;
+  final ValueChanged<Wait2Preset> onPresetTap;
 
   @override
   Widget build(BuildContext context) {
@@ -843,7 +823,7 @@ class _PresetVideosCard extends StatelessWidget {
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: _Wait2DemoMedia.presets.length,
+              itemCount: Wait2Presets.all.length,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 mainAxisSpacing: 10,
@@ -851,7 +831,7 @@ class _PresetVideosCard extends StatelessWidget {
                 childAspectRatio: 0.86,
               ),
               itemBuilder: (context, index) {
-                final preset = _Wait2DemoMedia.presets[index];
+                final preset = Wait2Presets.all[index];
                 return _PresetSceneCard(
                   preset: preset,
                   onTap: () => onPresetTap(preset),
@@ -868,7 +848,7 @@ class _PresetVideosCard extends StatelessWidget {
 class _PresetSceneCard extends StatelessWidget {
   const _PresetSceneCard({required this.preset, required this.onTap});
 
-  final _PresetScene preset;
+  final Wait2Preset preset;
   final VoidCallback onTap;
 
   @override
@@ -937,7 +917,7 @@ class _PresetSceneCard extends StatelessWidget {
                           AppStyle.radiusPill,
                         ),
                       ),
-                      child: preset.tag.toText(
+                      child: preset.category.toText(
                         color: const Color(0xFF065F46),
                         fontSize: 9,
                         fontWeight: AppStyle.w700,

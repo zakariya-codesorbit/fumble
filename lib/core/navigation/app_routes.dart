@@ -12,6 +12,7 @@ import 'package:fumble/view/screens/connections_screen/connections_screen.dart';
 import 'package:fumble/view/screens/connections_screen/fumble_playground_detail_screen.dart';
 import 'package:fumble/view/screens/connections_screen/half_fumble_detail_screen.dart';
 import 'package:fumble/view/screens/connections_screen/invitation_accept_screen.dart';
+import 'package:fumble/view/screens/connections_screen/wait2_preset_detail_screen.dart';
 import 'package:fumble/view/screens/fumble_screen/fumble_screen.dart';
 import 'package:fumble/view/screens/fumble_screen/fumble_scanner_screen.dart';
 import 'package:fumble/view/screens/fumble_screen/fumble_preview_screen.dart';
@@ -37,6 +38,7 @@ abstract final class AppRoutes {
   static const String connectionDetail = '/connection-detail';
   static const String halfFumbleDetail = '/half-fumble-detail';
   static const String fumblePlaygroundDetail = '/fumble-playground-detail';
+  static const String wait2PresetDetail = '/wait2-preset-detail';
   static const String addSomeone = '/add-someone';
   static const String invitationAccept = '/invitation-accept';
   static const String fumbleScanner = '/fumble-scanner';
@@ -74,6 +76,13 @@ abstract final class AppRoutes {
           ? args.adventureId
           : (args is String ? args : '');
       return FumblePlaygroundDetailScreen(adventureId: adventureId);
+    },
+    wait2PresetDetail: (context) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      final presetId = args is Wait2PresetDetailArgs
+          ? args.presetId
+          : (args is String ? args : '');
+      return Wait2PresetDetailScreen(presetId: presetId);
     },
     addSomeone: (context) {
       final args =

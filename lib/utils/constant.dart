@@ -303,6 +303,7 @@ abstract final class AppConstant {
       'What happened or what would you like to create?';
   static const String wait2FromGallery = 'FROM GALLERY';
   static const String wait2GenerateWithAi = 'GENERATE WITH AI';
+  static const String wait2GenerateImage = 'Generate image';
   static const String generateImageMemory = 'GENERATE IMAGE MEMORY';
   static const String generateVideoMemory = 'Generate Video Memory';
   static const String wait2SampleTitle = 'Italy Trip';
@@ -315,6 +316,8 @@ abstract final class AppConstant {
   static const String wait2PresetVideosTitle = 'PRESET VIDEOS';
   static const String wait2PresetVideosHint =
       "We already know you. Pick a scene and we'll make the video for you — no camera, no upload.";
+  static const String wait2PresetDetailHint =
+      'We already know you. No camera, no upload.';
   static const String wait2VideoOptions = 'Video options';
   static const String wait2Download = 'Download';
   static const String wait2PlaybackSpeed = 'Playback speed';
