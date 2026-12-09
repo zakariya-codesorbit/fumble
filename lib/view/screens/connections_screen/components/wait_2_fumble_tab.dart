@@ -827,6 +827,7 @@ class _Wait2CreationsPreview extends StatelessWidget {
                                     backgroundColor: AppColors.background,
                                     borderRadius: BorderRadius.zero,
                                     showBorder: false,
+                                    autoPlay: true,
                                   );
                                 }
                                 if (image != null && image.isNotEmpty) {

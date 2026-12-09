@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +7,7 @@ import 'package:video_player/video_player.dart';
 
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/app_assets.dart';
+import 'package:fumble/utils/constant.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/media/video_player_actions.dart';
@@ -21,6 +24,7 @@ class AiTestVideoPlayer extends StatefulWidget {
     this.backgroundColor,
     this.borderRadius,
     this.showBorder = true,
+    this.autoPlay = false,
     this.onMoreTap,
     this.showMoreOptions = true,
   });
@@ -41,6 +45,9 @@ class AiTestVideoPlayer extends StatefulWidget {
   final BorderRadius? borderRadius;
   final bool showBorder;
 
+  /// Start playback once the stream is ready (muted off — user can mute).
+  final bool autoPlay;
+
   /// Optional override for the ⋮ menu. When null, built-in Download /
   /// Playback speed / PiP actions are used.
   final VoidCallback? onMoreTap;
@@ -51,9 +58,18 @@ class AiTestVideoPlayer extends StatefulWidget {
 }
 
 class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
+  static const _initTimeout = Duration(seconds: 25);
+  static const _uiThrottle = Duration(milliseconds: 200);
+
   VideoPlayerController? _controller;
   var _ready = false;
   var _failed = false;
+  var _buffering = false;
+  var _initializing = false;
+
+  Duration _lastReportedPosition = Duration.zero;
+  var _lastPlaying = false;
+  DateTime _lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
 
   String get _url => widget.url?.trim() ?? '';
   bool get _hasUrl => _url.isNotEmpty;
@@ -71,6 +87,7 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
       _disposeController();
       _ready = false;
       _failed = false;
+      _buffering = false;
       _init();
     }
   }
@@ -78,25 +95,99 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
   Future<void> _init() async {
     if (!_hasUrl) return;
 
-    final controller = VideoPlayerController.networkUrl(Uri.parse(_url));
+    setState(() {
+      _initializing = true;
+      _failed = false;
+      _ready = false;
+      _buffering = true;
+    });
+
+    final controller = VideoPlayerController.networkUrl(
+      Uri.parse(_url),
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
     _controller = controller;
     controller.addListener(_onTick);
+
     try {
       await controller.setLooping(true);
-      await controller.initialize();
+      await controller.initialize().timeout(_initTimeout);
       if (!mounted || _controller != controller) return;
+
+      // Nudge first frame so the surface isn't blank while paused.
+      await controller.seekTo(Duration.zero);
+      if (!mounted || _controller != controller) return;
+
       setState(() {
         _ready = true;
         _failed = false;
+        _initializing = false;
+        _buffering = controller.value.isBuffering;
+      });
+
+      if (widget.autoPlay) {
+        unawaited(controller.play());
+      }
+    } on TimeoutException {
+      if (!mounted || _controller != controller) return;
+      _disposeController();
+      setState(() {
+        _failed = true;
+        _ready = false;
+        _initializing = false;
+        _buffering = false;
       });
     } catch (_) {
       if (!mounted || _controller != controller) return;
-      setState(() => _failed = true);
+      _disposeController();
+      setState(() {
+        _failed = true;
+        _ready = false;
+        _initializing = false;
+        _buffering = false;
+      });
     }
   }
 
+  Future<void> _retry() async {
+    _disposeController();
+    await _init();
+  }
+
   void _onTick() {
-    if (mounted) setState(() {});
+    final controller = _controller;
+    if (!mounted || controller == null) return;
+
+    final value = controller.value;
+    if (value.hasError) {
+      setState(() {
+        _failed = true;
+        _ready = false;
+        _initializing = false;
+        _buffering = false;
+      });
+      return;
+    }
+
+    final buffering = value.isBuffering;
+    final playing = value.isPlaying;
+    final now = DateTime.now();
+    final positionDelta =
+        (value.position - _lastReportedPosition).inMilliseconds.abs();
+    final flagChanged =
+        buffering != _buffering || playing != _lastPlaying;
+    final positionChanged = positionDelta >= 250;
+
+    if (!flagChanged && !positionChanged) return;
+    if (!flagChanged && now.difference(_lastUiUpdate) < _uiThrottle) return;
+
+    _lastPlaying = playing;
+    _lastReportedPosition = value.position;
+    _lastUiUpdate = now;
+
+    setState(() {
+      _buffering = buffering;
+    });
   }
 
   void _disposeController() {
@@ -118,7 +209,7 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
     if (controller.value.isPlaying) {
       controller.pause();
     } else {
-      controller.play();
+      unawaited(controller.play());
     }
   }
 
@@ -173,16 +264,18 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
       controller: _controller,
       ready: _ready,
       failed: _failed,
+      buffering: _buffering || _initializing,
       hasVideoUrl: _hasUrl,
       posterImageUrl: widget.posterImageUrl,
       fit: widget.fit,
       backgroundColor: widget.backgroundColor ?? AppColors.background,
       borderRadius: widget.borderRadius ?? BorderRadius.circular(14),
       showBorder: widget.showBorder,
-      onPlayTap: _hasUrl ? _togglePlay : null,
-      onMuteTap: _hasUrl ? _toggleMute : null,
-      onFullscreenTap: _hasUrl ? _openFullscreen : null,
-      onMoreTap: moreTap,
+      onPlayTap: _ready ? _togglePlay : null,
+      onMuteTap: _ready ? _toggleMute : null,
+      onFullscreenTap: _ready ? _openFullscreen : null,
+      onMoreTap: _ready ? moreTap : null,
+      onRetry: _failed ? _retry : null,
       fullscreenIcon: Icons.fullscreen_rounded,
     );
     if (widget.fillsParent) {
@@ -215,15 +308,40 @@ class _AiFullscreenVideoPage extends StatefulWidget {
 }
 
 class _AiFullscreenVideoPageState extends State<_AiFullscreenVideoPage> {
+  static const _uiThrottle = Duration(milliseconds: 200);
+
+  var _buffering = false;
+  Duration _lastReportedPosition = Duration.zero;
+  var _lastPlaying = false;
+  DateTime _lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+
   @override
   void initState() {
     super.initState();
+    _buffering = widget.controller.value.isBuffering;
     widget.controller.addListener(_onTick);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   void _onTick() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final value = widget.controller.value;
+    final buffering = value.isBuffering;
+    final playing = value.isPlaying;
+    final now = DateTime.now();
+    final positionDelta =
+        (value.position - _lastReportedPosition).inMilliseconds.abs();
+    final flagChanged =
+        buffering != _buffering || playing != _lastPlaying;
+    final positionChanged = positionDelta >= 250;
+
+    if (!flagChanged && !positionChanged) return;
+    if (!flagChanged && now.difference(_lastUiUpdate) < _uiThrottle) return;
+
+    _lastPlaying = playing;
+    _lastReportedPosition = value.position;
+    _lastUiUpdate = now;
+    setState(() => _buffering = buffering);
   }
 
   @override
@@ -239,7 +357,7 @@ class _AiFullscreenVideoPageState extends State<_AiFullscreenVideoPage> {
     if (controller.value.isPlaying) {
       controller.pause();
     } else {
-      controller.play();
+      unawaited(controller.play());
     }
   }
 
@@ -281,7 +399,8 @@ class _AiFullscreenVideoPageState extends State<_AiFullscreenVideoPage> {
                 child: _VideoSurface(
                   controller: widget.controller,
                   ready: value.isInitialized,
-                  failed: false,
+                  failed: value.hasError,
+                  buffering: _buffering || !value.isInitialized,
                   hasVideoUrl: true,
                   posterImageUrl: widget.posterImageUrl,
                   fit: BoxFit.contain,
@@ -320,6 +439,7 @@ class _VideoSurface extends StatelessWidget {
     required this.controller,
     required this.ready,
     required this.failed,
+    required this.buffering,
     required this.hasVideoUrl,
     required this.fullscreenIcon,
     required this.fit,
@@ -328,6 +448,7 @@ class _VideoSurface extends StatelessWidget {
     this.onMuteTap,
     this.onFullscreenTap,
     this.onMoreTap,
+    this.onRetry,
     this.posterImageUrl,
     this.borderRadius = BorderRadius.zero,
     this.showBorder = false,
@@ -336,6 +457,7 @@ class _VideoSurface extends StatelessWidget {
   final VideoPlayerController? controller;
   final bool ready;
   final bool failed;
+  final bool buffering;
   final bool hasVideoUrl;
   final String? posterImageUrl;
   final BoxFit fit;
@@ -346,6 +468,7 @@ class _VideoSurface extends StatelessWidget {
   final VoidCallback? onMuteTap;
   final VoidCallback? onFullscreenTap;
   final VoidCallback? onMoreTap;
+  final VoidCallback? onRetry;
   final IconData fullscreenIcon;
 
   static String _formatDuration(Duration d) {
@@ -355,17 +478,24 @@ class _VideoSurface extends StatelessWidget {
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 
+  double _progressOf(Duration part, Duration total) {
+    if (total.inMilliseconds <= 0) return 0;
+    return (part.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = controller?.value;
-    final progress = (!ready ||
-            value == null ||
-            value.duration.inMilliseconds == 0)
-        ? 0.0
-        : value.position.inMilliseconds / value.duration.inMilliseconds;
-    final poster = posterImageUrl?.trim() ?? '';
-    final position = value?.position ?? Duration.zero;
     final duration = value?.duration ?? Duration.zero;
+    final position = value?.position ?? Duration.zero;
+    final progress = _progressOf(position, duration);
+    final bufferedEnd = (value?.buffered.isNotEmpty ?? false)
+        ? value!.buffered.last.end
+        : Duration.zero;
+    final bufferedProgress = _progressOf(bufferedEnd, duration);
+    final poster = posterImageUrl?.trim() ?? '';
+    final isPlaying = value?.isPlaying ?? false;
+    final showCenterPlay = ready && !failed && !isPlaying && !buffering;
 
     Widget posterLayer() {
       if (poster.isNotEmpty) {
@@ -397,6 +527,33 @@ class _VideoSurface extends StatelessWidget {
       );
     }
 
+    Widget loadingOverlay({required String label}) {
+      return ColoredBox(
+        color: AppColors.background.withValues(alpha: 0.35),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: AppColors.primary,
+                ),
+              ),
+              10.height,
+              label.toText(
+                color: AppColors.textPrimary.withValues(alpha: 0.90),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Container(
       decoration: BoxDecoration(
         color: backgroundColor,
@@ -409,136 +566,217 @@ class _VideoSurface extends StatelessWidget {
       child: !hasVideoUrl
           ? posterLayer()
           : failed
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                posterLayer(),
-                const Center(
-                  child: Icon(
-                    Icons.error_outline_rounded,
-                    color: AppColors.textPrimary,
-                    size: 32,
-                  ),
-                ),
-              ],
-            )
-          : Stack(
-              fit: StackFit.expand,
-              children: [
-                if (ready && value != null && value.isInitialized)
-                  FittedBox(
-                    fit: fit,
-                    child: SizedBox(
-                      width: value.size.width,
-                      height: value.size.height,
-                      child: VideoPlayer(controller!),
-                    ),
-                  )
-                else
-                  posterLayer(),
-                if (!ready)
-                  const Center(
-                    child: SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    height: 64,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          AppColors.clear,
-                          AppColors.background.withValues(alpha: 0.78),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 10,
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          GestureDetector(
-                            onTap: onPlayTap,
-                            child: Icon(
-                              (value?.isPlaying ?? false)
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    posterLayer(),
+                    ColoredBox(
+                      color: AppColors.background.withValues(alpha: 0.55),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
                               color: AppColors.textPrimary,
-                              size: 28,
+                              size: 32,
                             ),
-                          ),
-                          8.width,
-                          '${_formatDuration(position)} / ${_formatDuration(duration)}'
-                              .toText(
-                            color: AppColors.textPrimary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          const Spacer(),
-                          GestureDetector(
-                            onTap: onMuteTap,
-                            child: Icon(
-                              (value?.volume ?? 1) == 0
-                                  ? Icons.volume_off_outlined
-                                  : Icons.volume_up_outlined,
+                            8.height,
+                            AppConstant.videoLoadFailed.toText(
                               color: AppColors.textPrimary,
-                              size: 20,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              textAlign: TextAlign.center,
                             ),
-                          ),
-                          14.width,
-                          GestureDetector(
-                            onTap: onFullscreenTap,
-                            child: Icon(
-                              fullscreenIcon,
-                              color: AppColors.textPrimary,
-                              size: 22,
-                            ),
-                          ),
-                          if (onMoreTap != null) ...[
-                            10.width,
-                            GestureDetector(
-                              onTap: onMoreTap,
-                              child: const Icon(
-                                Icons.more_vert_rounded,
-                                color: AppColors.textPrimary,
-                                size: 20,
+                            if (onRetry != null) ...[
+                              12.height,
+                              TextButton(
+                                onPressed: onRetry,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.primary,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 8,
+                                  ),
+                                ),
+                                child: AppConstant.retry.toText(
+                                  color: AppColors.primary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
-                      ),
-                      8.height,
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: progress.clamp(0.0, 1.0),
-                          minHeight: 2.5,
-                          backgroundColor:
-                              AppColors.textPrimary.withValues(alpha: 0.25),
-                          color: AppColors.textPrimary,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
+                )
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (ready && value != null && value.isInitialized)
+                      FittedBox(
+                        fit: fit,
+                        child: SizedBox(
+                          width: value.size.width,
+                          height: value.size.height,
+                          child: VideoPlayer(controller!),
+                        ),
+                      )
+                    else
+                      posterLayer(),
+                    if (buffering)
+                      loadingOverlay(
+                        label: ready
+                            ? AppConstant.videoBuffering
+                            : AppConstant.loading,
+                      ),
+                    if (showCenterPlay)
+                      Center(
+                        child: GestureDetector(
+                          onTap: onPlayTap,
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.background.withValues(
+                                alpha: 0.55,
+                              ),
+                              border: Border.all(
+                                color: AppColors.primary.withValues(
+                                  alpha: 0.55,
+                                ),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              color: AppColors.textPrimary,
+                              size: 34,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        height: 64,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              AppColors.clear,
+                              AppColors.background.withValues(alpha: 0.78),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 10,
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              GestureDetector(
+                                onTap: onPlayTap,
+                                child: Icon(
+                                  isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  color: onPlayTap == null
+                                      ? AppColors.textPrimary.withValues(
+                                          alpha: 0.35,
+                                        )
+                                      : AppColors.textPrimary,
+                                  size: 28,
+                                ),
+                              ),
+                              8.width,
+                              '${_formatDuration(position)} / ${_formatDuration(duration)}'
+                                  .toText(
+                                color: AppColors.textPrimary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              const Spacer(),
+                              GestureDetector(
+                                onTap: onMuteTap,
+                                child: Icon(
+                                  (value?.volume ?? 1) == 0
+                                      ? Icons.volume_off_outlined
+                                      : Icons.volume_up_outlined,
+                                  color: onMuteTap == null
+                                      ? AppColors.textPrimary.withValues(
+                                          alpha: 0.35,
+                                        )
+                                      : AppColors.textPrimary,
+                                  size: 20,
+                                ),
+                              ),
+                              14.width,
+                              GestureDetector(
+                                onTap: onFullscreenTap,
+                                child: Icon(
+                                  fullscreenIcon,
+                                  color: onFullscreenTap == null
+                                      ? AppColors.textPrimary.withValues(
+                                          alpha: 0.35,
+                                        )
+                                      : AppColors.textPrimary,
+                                  size: 22,
+                                ),
+                              ),
+                              if (onMoreTap != null) ...[
+                                10.width,
+                                GestureDetector(
+                                  onTap: onMoreTap,
+                                  child: const Icon(
+                                    Icons.more_vert_rounded,
+                                    color: AppColors.textPrimary,
+                                    size: 20,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          8.height,
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: SizedBox(
+                              height: 2.5,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  LinearProgressIndicator(
+                                    value: bufferedProgress,
+                                    minHeight: 2.5,
+                                    backgroundColor: AppColors.textPrimary
+                                        .withValues(alpha: 0.18),
+                                    color: AppColors.textPrimary
+                                        .withValues(alpha: 0.35),
+                                  ),
+                                  LinearProgressIndicator(
+                                    value: progress,
+                                    minHeight: 2.5,
+                                    backgroundColor: AppColors.clear,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
     );
   }
 }

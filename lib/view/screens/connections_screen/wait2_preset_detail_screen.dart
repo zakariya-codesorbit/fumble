@@ -197,6 +197,7 @@ class _Wait2PresetDetailScreenState
                         backgroundColor: AppColors.background,
                         borderRadius: BorderRadius.circular(15),
                         showBorder: false,
+                        autoPlay: true,
                       ),
                     ),
                     const SizedBox(height: 12),

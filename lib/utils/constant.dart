@@ -546,6 +546,8 @@ abstract final class AppConstant {
       'You\'re about to exchange contact cards with $name. Confirm to save their details to your connections.';
 
   static const String loading = 'Loading…';
+  static const String videoBuffering = 'Buffering…';
+  static const String videoLoadFailed = 'Couldn’t load this video.';
   static const String retry = 'Retry';
   static const String offline = 'You\'re offline';
   static const String pendingSync = 'Pending sync';
