@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +11,7 @@ import '../../data/models/connection.dart';
 import '../../data/models/half_fumble.dart';
 import '../../data/models/user_profile.dart';
 import '../../data/models/user_block.dart';
+import '../../data/models/wait2_creation.dart';
 import '../../data/repositories/connection_repository.dart';
 import '../../data/repositories/fumble_code_repository.dart';
 import '../../data/repositories/half_fumble_repository.dart';
@@ -24,7 +26,10 @@ import '../../services/speech/voice_memory_service.dart';
 import '../../services/ai/ai_image_memory_service.dart';
 import '../../services/ai/ai_video_memory_service.dart';
 import '../../services/ai/half_fumble_ai_image_service.dart';
+import '../../services/ai/wait_2_ai_image_service.dart';
+import '../../services/ai/wait_2_ai_video_service.dart';
 import '../../services/storage/profile_photo_service.dart';
+import '../../services/storage/wait2_media_service.dart';
 
 final aiImageMemoryServiceProvider = Provider<AiImageMemoryService>((ref) {
   return AiImageMemoryService();
@@ -38,6 +43,35 @@ final halfFumbleAiImageServiceProvider = Provider<HalfFumbleAiImageService>((
   ref,
 ) {
   return HalfFumbleAiImageService();
+});
+
+final wait2AiImageServiceProvider = Provider<Wait2AiImageService>((ref) {
+  return Wait2AiImageService();
+});
+
+final wait2AiVideoServiceProvider = Provider<Wait2AiVideoService>((ref) {
+  return Wait2AiVideoService();
+});
+
+final wait2MediaServiceProvider = Provider<Wait2MediaService>((ref) {
+  return Wait2MediaService();
+});
+
+/// Owner's Wait 2 creations (newest first).
+final wait2CreationsProvider =
+    StreamProvider.autoDispose<List<Wait2Creation>>((ref) {
+  final uid = ref.watch(authServiceProvider).currentUser?.uid;
+  if (uid == null) {
+    return Stream.value(const <Wait2Creation>[]);
+  }
+  return FirebaseFirestore.instance
+      .collection('users')
+      .doc(uid)
+      .collection('wait2Creations')
+      .orderBy('createdAt', descending: true)
+      .limit(24)
+      .snapshots()
+      .map((snap) => snap.docs.map(Wait2Creation.fromDoc).toList());
 });
 
 final voiceMemoryServiceProvider = Provider<VoiceMemoryService>((ref) {

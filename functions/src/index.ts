@@ -19,6 +19,9 @@ export {
 
 export { generateHalfFumbleAiImageMemory } from "./aiHalfFumbleImageMemory";
 
+export { generateWait2AiImage } from "./aiWait2Image";
+export { generateWait2AiVideo } from "./aiWait2Video";
+
 const db = admin.firestore();
 
 function requireAuth(request: { auth?: { uid: string } }): string {

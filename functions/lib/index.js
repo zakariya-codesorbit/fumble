@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.generateHalfFumbleAiImageMemory = exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
+exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.generateWait2AiVideo = exports.generateWait2AiImage = exports.generateHalfFumbleAiImageMemory = exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
 const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const v2_1 = require("firebase-functions/v2");
@@ -49,6 +49,10 @@ Object.defineProperty(exports, "generateAiVideoMemory", { enumerable: true, get:
 Object.defineProperty(exports, "getAiVideoGenerationStatus", { enumerable: true, get: function () { return aiVideoMemory_1.getAiVideoGenerationStatus; } });
 var aiHalfFumbleImageMemory_1 = require("./aiHalfFumbleImageMemory");
 Object.defineProperty(exports, "generateHalfFumbleAiImageMemory", { enumerable: true, get: function () { return aiHalfFumbleImageMemory_1.generateHalfFumbleAiImageMemory; } });
+var aiWait2Image_1 = require("./aiWait2Image");
+Object.defineProperty(exports, "generateWait2AiImage", { enumerable: true, get: function () { return aiWait2Image_1.generateWait2AiImage; } });
+var aiWait2Video_1 = require("./aiWait2Video");
+Object.defineProperty(exports, "generateWait2AiVideo", { enumerable: true, get: function () { return aiWait2Video_1.generateWait2AiVideo; } });
 const db = admin.firestore();
 function requireAuth(request) {
     if (!request.auth?.uid) {

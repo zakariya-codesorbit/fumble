@@ -171,8 +171,11 @@ abstract final class AppConstant {
   static const String fumbleLocationNotSet = 'Fumble location not set';
   static const String recordMemory = 'Record Memory';
   static const String listeningMemory = 'Listening…';
+
+  /// Example memory — covers place, inside/outside, first-time, occasion, action.
+  /// Keep under [fumbledMemoryMaxWords].
   static const String typeMemoryHint =
-      'e.g. We met by the Christmas tree at the Skyline Ballroom Hotel for the Tech & Cheers party, inside with a big crowd, talked product roadmaps, and never made it to the food table.';
+      'e.g. First time we met — inside the Skyline Ballroom Hotel by the Christmas tree at the Tech & Cheers party. Shook hands, talked product roadmaps, never made it to the food table.';
   static const String savedPermanentlyWithFumble =
       'Saved permanently with this Fumble.';
   static const String recordMemoryTab = 'RECORD MEMORY';
@@ -181,7 +184,7 @@ abstract final class AppConstant {
   static const String sayItLikeThis = 'SAY IT LIKE THIS';
   static const String typeItOrSayItInOneGo = 'TYPE IT OR SAY IT IN ONE GO';
   static const String fumbledMemoryHint =
-      'Type or record it. Two things are needed: the name of the place and whether you were inside or outside. Everything else is a detail.';
+      'Type or record it. Include the place name, inside or outside, and whether it was the first time. Occasion and what happened are helpful details.';
   static const String memoryChecklistPlace = 'NAME OF THE PLACE';
   static const String memoryChecklistInsideOutside = 'INSIDE OR OUTSIDE';
   static const String memoryChecklistFirstTime = 'FIRST TIME OR MET BEFORE';
@@ -221,7 +224,8 @@ abstract final class AppConstant {
       'Record a memory before generating an AI image.';
   static const String halfFumbleAiNeedProfilePhoto =
       'Add your profile photo before generating a Half Fumble AI image.';
-  static const String aiImageLockedToast = 'AI Image Memory locked for this Fumble.';
+  static const String aiImageLockedToast =
+      'AI Image Memory locked for this Fumble.';
   static const String halfFumbleAiImageLockedToast =
       'AI Image Memory saved for this Half Fumble.';
   static const String aiImageProviderNoCredit =
@@ -284,8 +288,7 @@ abstract final class AppConstant {
   static const String connectionsTabWait2Fumble = 'WAIT 2 FUMBLE';
   static const String connectionsTabFumblePlayground = 'FUMBLE PLAYGROUND';
   static const String connectionsTabAll = 'ALL';
-  static const String wait2FumbleComingSoon =
-      'Wait 2 Fumble is coming soon.';
+  static const String wait2FumbleComingSoon = 'Wait 2 Fumble is coming soon.';
   static const String wait2MakeYourOwn = 'MAKE YOUR OWN';
   static const String wait2PresetVideos = 'PRESET VIDEOS';
   static const String whileYouWait2Fumble = 'WHILE YOU WAIT 2 FUMBLE';
@@ -313,13 +316,35 @@ abstract final class AppConstant {
   static const String wait2GenerateImage = 'Generate image';
   static const String generateImageMemory = 'GENERATE IMAGE MEMORY';
   static const String generateVideoMemory = 'Generate Video Memory';
+  static const String wait2NeedPrompt =
+      'Write a short story before generating.';
+  static const String wait2NeedGalleryPhotos =
+      'Add at least one photo from your gallery.';
+  static const String wait2TooManyImages = 'You can add up to 6 images.';
+  static const String wait2MediaTooLarge =
+      'Each photo must be under 8 MB.';
+  static const String wait2ImageFailed =
+      'Image generation failed. Please try again.';
+  static const String wait2VideoFailed =
+      'Video generation failed. Please try again.';
+  static const String wait2VideoTimeout =
+      'Video generation is taking longer than expected. Please try again.';
+  static const String wait2GeneratingImage = 'Creating your image…';
+  static const String wait2GeneratingVideo = 'Creating your video memory…';
+  static const String wait2Uploading = 'Uploading your media…';
+  static const String wait2ImageReady = 'Your Wait 2 image is ready.';
+  static const String wait2VideoReady = 'Your Wait 2 video is ready.';
+  static const String wait2NoCreationsYet =
+      'Your creations will show up here.';
+  static const String wait2AddPhotosHint =
+      'Tap + to add photos for references or your gallery story.';
+  static const String pleaseSignInAgain = 'Please sign in again.';
   static const String wait2SampleTitle = 'Italy Trip';
   static const String wait2SampleLocation = 'Milan, italy';
   static const String wait2SampleCaption = '“Im in Italy enjoying my trip.”';
   static const String wait2SampleDate = '8 July 2026';
   static const String wait2SampleTime = '4:47';
-  static const String wait2PresetComingSoon =
-      'Preset videos are coming soon.';
+  static const String wait2PresetComingSoon = 'Preset videos are coming soon.';
   static const String wait2PresetVideosTitle = 'PRESET VIDEOS';
   static const String wait2PresetVideosHint =
       "We already know you. Pick a scene and we'll make the video for you — no camera, no upload.";
@@ -362,8 +387,7 @@ abstract final class AppConstant {
   static const String playgroundThreadHint =
       'Anyone in Fumble can post — say something about this adventure.';
   static const String playgroundCommentHint = 'Add a comment…';
-  static const String playgroundNoComments =
-      'No comments yet. Be the first.';
+  static const String playgroundNoComments = 'No comments yet. Be the first.';
   static const String connectionsEmptyTitle = 'No fumbles yet';
   static const String connectionsEmptyBody =
       'Fumble someone to save the moment here.';
@@ -551,6 +575,7 @@ abstract final class AppConstant {
   static const String blockedUsersEmptyBody =
       'People you block appear here. You can unblock them anytime.';
   static const String cannotBlockSelf = 'You can\'t block yourself.';
+
   /// Neutral copy when a block prevents an action (never reveals block status).
   static const String blockedSendInvitation =
       'This invitation cannot be sent right now.';
@@ -570,8 +595,7 @@ abstract final class AppConstant {
   static const String reportDescriptionHint =
       'Optional details (max 500 characters)';
   static const String reportSubmit = 'Submit report';
-  static const String reportSubmitted =
-      'Thanks — your report was submitted.';
+  static const String reportSubmitted = 'Thanks — your report was submitted.';
   static const String reportFailed = 'Couldn\'t submit report. Try again.';
   static const String reportAlreadySubmitted =
       'You already submitted a similar report. Thanks for flagging this.';

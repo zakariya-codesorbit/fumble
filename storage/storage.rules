@@ -45,5 +45,24 @@ service firebase.storage {
       allow write: if false;
       allow delete: if false;
     }
+
+    // Wait 2 Fumble — client uploads under inputs/; Functions write outputs.
+    match /users/{userId}/wait2/{creationId}/inputs/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size < 8 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('video/.*')
+        );
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/wait2/{creationId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+      allow delete: if false;
+    }
   }
 }

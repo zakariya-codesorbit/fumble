@@ -178,6 +178,13 @@ service cloud.firestore {
         }
       }
 
+      // Wait 2 personal creations — owner read/delete; writes via Admin SDK.
+      match /wait2Creations/{creationId} {
+        allow read: if isOwner(userId);
+        allow create, update: if false;
+        allow delete: if isOwner(userId);
+      }
+
       // Block list — owner manages; blocked party may get their own entry.
       match /blocks/{blockedUid} {
         allow read: if isOwner(userId) || request.auth.uid == blockedUid;

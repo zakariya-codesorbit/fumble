@@ -1,73 +1,61 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:fumble/core/navigation/app_routes.dart';
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
+import 'package:fumble/data/models/wait2_creation.dart';
 import 'package:fumble/data/models/wait2_preset.dart';
+import 'package:fumble/services/ai/wait_2_ai_image_service.dart';
+import 'package:fumble/services/storage/wait2_media_service.dart';
+import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/view/screens/connections_screen/components/ai_image_generating_overlay.dart';
 import 'package:fumble/view/screens/connections_screen/wait2_preset_detail_screen.dart';
+import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_actions.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
+import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
 
 enum _Wait2Mode { makeYourOwn, presetVideos }
 
 enum _MediaSource { fromGallery, generateWithAi }
 
-/// Public Base44 Wait 2 Fumble demo media (UI reference).
-abstract final class _Wait2DemoMedia {
-  /// Two clips so carousel / swipe can be tested.
-  static const sampleVideoUrls = <String>[
-    'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/12157135a799599e4af2cb9720cecdbb_wait2fumble-clip.mp4',
-    'https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4',
-  ];
-
-  static const referenceImages = <({String url, String alt})>[
-    (
-      url: 'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/cc9135cf4d7f001b8c3d8f7cf9b8be79_italy-reference-1.png',
-      alt: 'Dinner in a trattoria alley',
-    ),
-    (
-      url: 'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/703ef86d1918affcfcd584dff081f883_italy-reference-2.png',
-      alt: 'Boat ride through the Venice canals',
-    ),
-    (
-      url: 'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/7a6b3c25a04029a5ac6f13dc77a3cbee_italy-reference-3.png',
-      alt: 'The Duomo in Florence',
-    ),
-    (
-      url: 'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/cfe7ead089113dd3191092771f2a883c_italy-reference-4.png',
-      alt: 'The Leaning Tower of Pisa',
-    ),
-  ];
-}
-
-/// Wait 2 Fumble tab — matched to Base44 contacts / Wait 2 Fumble.
-class Wait2FumbleTab extends StatefulWidget {
+/// Wait 2 Fumble tab — Make your own (live AI) + Preset videos.
+class Wait2FumbleTab extends ConsumerStatefulWidget {
   const Wait2FumbleTab({super.key});
 
   @override
-  State<Wait2FumbleTab> createState() => _Wait2FumbleTabState();
+  ConsumerState<Wait2FumbleTab> createState() => _Wait2FumbleTabState();
 }
 
-class _Wait2FumbleTabState extends State<Wait2FumbleTab> {
+class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
   final _prompt = TextEditingController();
-  late final PageController _videoPageController;
+  late final PageController _resultPageController;
   var _mode = _Wait2Mode.makeYourOwn;
-  var _mediaSource = _MediaSource.fromGallery;
-  var _sampleIndex = 0;
+  var _mediaSource = _MediaSource.generateWithAi;
+  var _resultIndex = 0;
+  var _generating = false;
+  var _uploading = false;
+  var _listening = false;
 
-  List<String> get _sampleVideos => _Wait2DemoMedia.sampleVideoUrls;
+  /// Local picks before upload (refs for AI image, sources for gallery video).
+  final List<XFile> _pickedImages = [];
 
   @override
   void initState() {
     super.initState();
-    _videoPageController = PageController();
+    _resultPageController = PageController();
     _prompt.addListener(_onPromptChanged);
   }
 
@@ -79,23 +67,9 @@ class _Wait2FumbleTabState extends State<Wait2FumbleTab> {
   void dispose() {
     _prompt.removeListener(_onPromptChanged);
     _prompt.dispose();
-    _videoPageController.dispose();
+    _resultPageController.dispose();
     super.dispose();
   }
-
-  void _goToVideo(int index) {
-    final count = _sampleVideos.length;
-    if (count <= 1) return;
-    final next = index.clamp(0, count - 1);
-    if (next == _sampleIndex) return;
-    _videoPageController.animateToPage(
-      next,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  void _comingSoon() => showAppToast(AppConstant.aiComingSoon);
 
   int get _wordCount {
     final parts = _prompt.text
@@ -119,8 +93,128 @@ class _Wait2FumbleTabState extends State<Wait2FumbleTab> {
     );
   }
 
+  Future<void> _toggleVoice() async {
+    final active = await FumblePreviewActions.toggleVoiceMemory(
+      context: context,
+      ref: ref,
+      noteController: _prompt,
+      onChanged: () {
+        _onPromptEdited(_prompt.text);
+        if (mounted) setState(() {});
+      },
+    );
+    if (mounted) setState(() => _listening = active);
+  }
+
+  Future<void> _addImages() async {
+    if (_generating || _uploading) return;
+    final remaining = Wait2MediaService.maxImages - _pickedImages.length;
+    if (remaining <= 0) {
+      showAppToast(AppConstant.wait2TooManyImages, isError: true);
+      return;
+    }
+    final media = ref.read(wait2MediaServiceProvider);
+    final picked = await media.pickImages(limit: remaining);
+    if (picked.isEmpty || !mounted) return;
+    setState(() => _pickedImages.addAll(picked));
+  }
+
+  void _removePickedAt(int index) {
+    if (index < 0 || index >= _pickedImages.length) return;
+    setState(() => _pickedImages.removeAt(index));
+  }
+
+  Future<void> _onGenerate() async {
+    if (_generating || _uploading) return;
+    final prompt = _prompt.text.trim();
+    if (prompt.length < 8) {
+      showAppToast(AppConstant.wait2NeedPrompt, isError: true);
+      return;
+    }
+
+    final useAiImage = _mediaSource == _MediaSource.generateWithAi;
+    if (!useAiImage && _pickedImages.isEmpty) {
+      showAppToast(AppConstant.wait2NeedGalleryPhotos, isError: true);
+      return;
+    }
+
+    setState(() {
+      _generating = true;
+      _uploading = _pickedImages.isNotEmpty;
+    });
+
+    try {
+      var uploadedUrls = <String>[];
+      if (_pickedImages.isNotEmpty) {
+        final draftId = const Uuid().v4();
+        uploadedUrls = await ref.read(wait2MediaServiceProvider).uploadInputs(
+              creationId: draftId,
+              files: List<XFile>.from(_pickedImages),
+            );
+      }
+      if (mounted) setState(() => _uploading = false);
+
+      if (useAiImage) {
+        final result = await ref.read(wait2AiImageServiceProvider).generate(
+              prompt: prompt,
+              referenceImageUrls: uploadedUrls,
+            );
+        if (!mounted) return;
+        showAppToast(AppConstant.wait2ImageReady);
+        if (result.outputImageUrl != null) {
+          // ignore: unawaited_futures
+          // preview via stream
+        }
+      } else {
+        final result = await ref.read(wait2AiVideoServiceProvider).generate(
+              prompt: prompt,
+              sourceMediaUrls: uploadedUrls,
+            );
+        if (!mounted) return;
+        showAppToast(AppConstant.wait2VideoReady);
+        debugPrint('[Wait2] video ready ${result.outputVideoUrl}');
+      }
+
+      ref.invalidate(currentUserProfileProvider);
+      ref.invalidate(wait2CreationsProvider);
+      if (mounted) {
+        setState(() {
+          _pickedImages.clear();
+          _resultIndex = 0;
+        });
+        if (_resultPageController.hasClients) {
+          _resultPageController.jumpToPage(0);
+        }
+      }
+    } on Wait2AiException catch (e) {
+      if (mounted) showAppToast(e.message, isError: true);
+    } on Wait2MediaException catch (e) {
+      if (mounted) showAppToast(e.message, isError: true);
+    } catch (e) {
+      if (mounted) {
+        showAppToast(
+          useAiImage
+              ? AppConstant.wait2ImageFailed
+              : AppConstant.wait2VideoFailed,
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _generating = false;
+          _uploading = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final creationsAsync = ref.watch(wait2CreationsProvider);
+    final creations = creationsAsync.valueOrNull ?? const <Wait2Creation>[];
+    final busy = _generating || _uploading;
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
       children: [
@@ -138,21 +232,44 @@ class _Wait2FumbleTabState extends State<Wait2FumbleTab> {
             promptController: _prompt,
             wordCount: _wordCount,
             mediaSource: _mediaSource,
+            isListening: _listening,
+            busy: busy,
+            uploading: _uploading,
+            generating: _generating,
             onPromptChanged: _onPromptEdited,
-            onMediaSourceChanged: (source) =>
-                setState(() => _mediaSource = source),
-            onAddReference: _comingSoon,
-            onRecordTap: _comingSoon,
-            onGenerateVideo: _comingSoon,
+            onMediaSourceChanged: (source) => setState(() {
+              _mediaSource = source;
+              _pickedImages.clear();
+            }),
+            onAddReference: _addImages,
+            onRecordTap: busy ? () {} : _toggleVoice,
+            onGenerate: busy ? null : _onGenerate,
+            pickedImages: _pickedImages,
+            onRemovePicked: _removePickedAt,
           ),
           16.height,
-          _Wait2PreviewCard(
-            videoUrls: _sampleVideos,
-            pageIndex: _sampleIndex,
-            pageController: _videoPageController,
-            onPageChanged: (index) => setState(() => _sampleIndex = index),
-            onPrevious: () => _goToVideo(_sampleIndex - 1),
-            onNext: () => _goToVideo(_sampleIndex + 1),
+          _Wait2CreationsPreview(
+            creations: creations,
+            pageIndex: _resultIndex,
+            pageController: _resultPageController,
+            generating: _generating,
+            uploading: _uploading,
+            isAiImageMode: _mediaSource == _MediaSource.generateWithAi,
+            onPageChanged: (index) => setState(() => _resultIndex = index),
+            onPrevious: () {
+              if (_resultIndex <= 0) return;
+              _resultPageController.previousPage(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+              );
+            },
+            onNext: () {
+              if (_resultIndex >= creations.length - 1) return;
+              _resultPageController.nextPage(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+              );
+            },
           ),
         ] else
           _PresetVideosCard(
@@ -171,21 +288,33 @@ class _MakeYourOwnCard extends StatelessWidget {
     required this.promptController,
     required this.wordCount,
     required this.mediaSource,
+    required this.isListening,
+    required this.busy,
+    required this.uploading,
+    required this.generating,
     required this.onPromptChanged,
     required this.onMediaSourceChanged,
     required this.onAddReference,
     required this.onRecordTap,
-    required this.onGenerateVideo,
+    required this.onGenerate,
+    required this.pickedImages,
+    required this.onRemovePicked,
   });
 
   final TextEditingController promptController;
   final int wordCount;
   final _MediaSource mediaSource;
+  final bool isListening;
+  final bool busy;
+  final bool uploading;
+  final bool generating;
   final ValueChanged<String> onPromptChanged;
   final ValueChanged<_MediaSource> onMediaSourceChanged;
   final VoidCallback onAddReference;
   final VoidCallback onRecordTap;
-  final VoidCallback onGenerateVideo;
+  final VoidCallback? onGenerate;
+  final List<XFile> pickedImages;
+  final ValueChanged<int> onRemovePicked;
 
   @override
   Widget build(BuildContext context) {
@@ -228,14 +357,15 @@ class _MakeYourOwnCard extends StatelessWidget {
               wordCount: wordCount,
               onPromptChanged: onPromptChanged,
               onRecordTap: onRecordTap,
+              isListening: isListening,
+              enabled: !busy,
             ),
             16.height,
-            // Add reference images — above gallery title (Base44 order).
             _SquareIconButton(
               icon: AppIcons.addPhoto,
               tooltip: AppConstant.wait2AddReferenceImages,
               dashed: true,
-              onTap: onAddReference,
+              onTap: busy ? () {} : onAddReference,
             ),
             16.height,
             AppConstant.wait2ReferenceGallery.toText(
@@ -245,7 +375,10 @@ class _MakeYourOwnCard extends StatelessWidget {
               letterSpacing: 1.2,
             ),
             8.height,
-            const _ReferenceThumbs(),
+            _PickedThumbs(
+              files: pickedImages,
+              onRemove: busy ? null : onRemovePicked,
+            ),
             16.height,
             _PillSegmentedControl<_MediaSource>(
               leftValue: _MediaSource.fromGallery,
@@ -253,20 +386,24 @@ class _MakeYourOwnCard extends StatelessWidget {
               leftLabel: AppConstant.wait2FromGallery,
               rightLabel: AppConstant.wait2GenerateWithAi,
               selected: mediaSource,
-              onChanged: onMediaSourceChanged,
+              onChanged: busy ? (_) {} : onMediaSourceChanged,
               compact: true,
             ),
             12.height,
-            // Base44: From gallery → "Generate Video Memory" (video icon)
-            // GENERATE WITH AI → "Generate image" (sparkles)
             _OutlinedActionButton(
-              label: mediaSource == _MediaSource.generateWithAi
-                  ? AppConstant.wait2GenerateImage
-                  : AppConstant.generateVideoMemory,
+              label: uploading
+                  ? AppConstant.wait2Uploading
+                  : generating
+                      ? (mediaSource == _MediaSource.generateWithAi
+                          ? AppConstant.wait2GeneratingImage
+                          : AppConstant.wait2GeneratingVideo)
+                      : mediaSource == _MediaSource.generateWithAi
+                          ? AppConstant.wait2GenerateImage
+                          : AppConstant.generateVideoMemory,
               icon: mediaSource == _MediaSource.generateWithAi
                   ? AppIcons.autoAwesome
                   : AppIcons.videocam,
-              onTap: onGenerateVideo,
+              onTap: onGenerate,
             ),
           ],
         ),
@@ -281,12 +418,16 @@ class _TypeItCard extends StatelessWidget {
     required this.wordCount,
     required this.onPromptChanged,
     required this.onRecordTap,
+    this.isListening = false,
+    this.enabled = true,
   });
 
   final TextEditingController promptController;
   final int wordCount;
   final ValueChanged<String> onPromptChanged;
   final VoidCallback onRecordTap;
+  final bool isListening;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -336,6 +477,7 @@ class _TypeItCard extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: promptController,
+                  enabled: enabled,
                   minLines: 4,
                   maxLines: 6,
                   cursorColor: AppColors.primary,
@@ -379,8 +521,10 @@ class _TypeItCard extends StatelessWidget {
               ),
               8.width,
               _SquareIconButton(
-                icon: AppIcons.mic,
-                tooltip: AppConstant.wait2RecordVideoMemory,
+                icon: isListening ? Icons.stop_rounded : AppIcons.mic,
+                tooltip: isListening
+                    ? AppConstant.listeningMemory
+                    : AppConstant.wait2RecordVideoMemory,
                 onTap: onRecordTap,
               ),
             ],
@@ -441,48 +585,69 @@ class _ChecklistRow extends StatelessWidget {
   }
 }
 
-class _ReferenceThumbs extends StatelessWidget {
-  const _ReferenceThumbs();
+class _PickedThumbs extends StatelessWidget {
+  const _PickedThumbs({required this.files, this.onRemove});
+
+  final List<XFile> files;
+  final ValueChanged<int>? onRemove;
 
   @override
   Widget build(BuildContext context) {
+    if (files.isEmpty) {
+      return AppConstant.wait2AddPhotosHint.toText(
+        color: AppColors.textDisabled,
+        fontSize: 12,
+        fontWeight: AppStyle.w400,
+      );
+    }
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
-        for (final image in _Wait2DemoMedia.referenceImages)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.25),
-                ),
+        for (var i = 0; i < files.length; i++)
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-              ),
-              child: CachedNetworkImage(
-                imageUrl: image.url,
-                width: 64,
-                height: 64,
-                fit: BoxFit.cover,
-                placeholder: (_, _) => Container(
-                  width: 64,
-                  height: 64,
-                  color: AppColors.background,
-                ),
-                errorWidget: (_, _, _) => Container(
-                  width: 64,
-                  height: 64,
-                  color: AppColors.background,
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    AppIcons.photoLibrary,
-                    color: AppColors.textTertiary,
-                    size: 18,
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.25),
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Image.file(
+                    File(files[i].path),
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
                   ),
                 ),
               ),
-            ),
+              if (onRemove != null)
+                Positioned(
+                  top: -6,
+                  right: -6,
+                  child: GestureDetector(
+                    onTap: () => onRemove!(i),
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryMuted,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 12,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
       ],
     );
@@ -570,31 +735,39 @@ class _GoldNavArrow extends StatelessWidget {
   }
 }
 
-class _Wait2PreviewCard extends StatelessWidget {
-  const _Wait2PreviewCard({
-    required this.videoUrls,
+class _Wait2CreationsPreview extends StatelessWidget {
+  const _Wait2CreationsPreview({
+    required this.creations,
     required this.pageIndex,
     required this.pageController,
+    required this.generating,
+    required this.uploading,
+    required this.isAiImageMode,
     required this.onPageChanged,
     required this.onPrevious,
     required this.onNext,
   });
 
-  final List<String> videoUrls;
+  final List<Wait2Creation> creations;
   final int pageIndex;
   final PageController pageController;
+  final bool generating;
+  final bool uploading;
+  final bool isAiImageMode;
   final ValueChanged<int> onPageChanged;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
 
   @override
   Widget build(BuildContext context) {
-    final pageCount = videoUrls.length;
+    final pageCount = creations.length;
+    final safeIndex = pageCount == 0 ? 0 : pageIndex.clamp(0, pageCount - 1);
+    final current = pageCount == 0 ? null : creations[safeIndex];
     final showArrows = pageCount > 1;
-    final showLeft = showArrows && pageIndex > 0;
-    final showRight = showArrows && pageIndex < pageCount - 1;
+    final showLeft = showArrows && safeIndex > 0;
+    final showRight = showArrows && safeIndex < pageCount - 1;
+    final busy = generating || uploading;
 
-    // Base44: rounded-3xl border border-[#C59435]/20 bg-card
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -606,7 +779,6 @@ class _Wait2PreviewCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Clip top corners so the black video plane doesn't square off the card.
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(23)),
             child: ColoredBox(
@@ -618,26 +790,75 @@ class _Wait2PreviewCard extends StatelessWidget {
                     constraints: const BoxConstraints(maxHeight: 416),
                     child: AspectRatio(
                       aspectRatio: 9 / 16,
-                      child: pageCount == 0
-                          ? const ColoredBox(color: AppColors.background)
-                          : PageView.builder(
-                              controller: pageController,
-                              itemCount: pageCount,
-                              onPageChanged: onPageChanged,
-                              itemBuilder: (context, index) {
-                                return AiTestVideoPlayer(
-                                  url: videoUrls[index],
-                                  aspectRatio: 9 / 16,
-                                  fit: BoxFit.contain,
-                                  backgroundColor: AppColors.background,
-                                  borderRadius: BorderRadius.zero,
-                                  showBorder: false,
-                                );
-                              },
-                            ),
+                      child: busy
+                          ? AiImageGeneratingOverlay(
+                              messages: uploading
+                                  ? const [AppConstant.wait2Uploading]
+                                  : isAiImageMode
+                                      ? AppConstant.aiImageGeneratingMessages
+                                      : AppConstant.aiVideoGeneratingMessages,
+                              icon: isAiImageMode
+                                  ? AppIcons.autoAwesome
+                                  : AppIcons.videocam,
+                            )
+                          : pageCount == 0
+                              ? Center(
+                                  child: AppConstant.wait2NoCreationsYet.toText(
+                                    color: AppColors.textDisabled,
+                                    fontSize: 13,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                )
+                              : PageView.builder(
+                                  controller: pageController,
+                                  itemCount: pageCount,
+                                  onPageChanged: onPageChanged,
+                                  itemBuilder: (context, index) {
+                                    final item = creations[index];
+                                    final video = item.outputVideoUrl?.trim();
+                                    final image = item.outputImageUrl?.trim();
+                                    if (video != null && video.isNotEmpty) {
+                                      return AiTestVideoPlayer(
+                                        url: video,
+                                        aspectRatio: 9 / 16,
+                                        fit: BoxFit.contain,
+                                        backgroundColor: AppColors.background,
+                                        borderRadius: BorderRadius.zero,
+                                        showBorder: false,
+                                      );
+                                    }
+                                    if (image != null && image.isNotEmpty) {
+                                      return GestureDetector(
+                                        onTap: () => showAiImageFullView(
+                                          context: context,
+                                          imageUrl: image,
+                                        ),
+                                        child: CachedNetworkImage(
+                                          imageUrl: image,
+                                          fit: BoxFit.contain,
+                                          placeholder: (_, _) => const Center(
+                                            child: CircularProgressIndicator(
+                                              color: AppColors.primaryMuted,
+                                            ),
+                                          ),
+                                          errorWidget: (_, _, _) => const Icon(
+                                            AppIcons.photoLibrary,
+                                            color: AppColors.textTertiary,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return Center(
+                                      child: item.status.toText(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    );
+                                  },
+                                ),
                     ),
                   ),
-                  if (pageCount > 0)
+                  if (pageCount > 0 && !busy)
                     Positioned(
                       top: 8,
                       left: 8,
@@ -652,7 +873,7 @@ class _Wait2PreviewCard extends StatelessWidget {
                             AppStyle.radiusPill,
                           ),
                         ),
-                        child: '${pageIndex + 1} of $pageCount'.toText(
+                        child: '${safeIndex + 1} of $pageCount'.toText(
                           color: const Color(0xFFF7F5EF),
                           fontSize: 10,
                           fontWeight: AppStyle.w700,
@@ -660,7 +881,7 @@ class _Wait2PreviewCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (showLeft)
+                  if (showLeft && !busy)
                     Positioned(
                       left: 8,
                       child: _GoldNavArrow(
@@ -668,7 +889,7 @@ class _Wait2PreviewCard extends StatelessWidget {
                         onTap: onPrevious,
                       ),
                     ),
-                  if (showRight)
+                  if (showRight && !busy)
                     Positioned(
                       right: 8,
                       child: _GoldNavArrow(
@@ -695,10 +916,12 @@ class _Wait2PreviewCard extends StatelessWidget {
                         color: AppColors.primary.withValues(alpha: 0.15),
                         shape: BoxShape.circle,
                       ),
-                      child: 'IT'.toText(
+                      child: Icon(
+                        current?.isVideo == true
+                            ? AppIcons.videocam
+                            : AppIcons.autoAwesome,
                         color: AppColors.primary,
-                        fontSize: 14,
-                        fontWeight: AppStyle.w800,
+                        size: 20,
                       ),
                     ),
                     12.width,
@@ -706,7 +929,12 @@ class _Wait2PreviewCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          AppConstant.wait2SampleTitle.toText(
+                          (current == null
+                                  ? AppConstant.connectionsTabWait2Fumble
+                                  : (current.isVideo
+                                      ? AppConstant.generateVideoMemory
+                                      : AppConstant.wait2GenerateImage))
+                              .toText(
                             color: AppColors.textPrimary,
                             fontSize: 18,
                             fontWeight: AppStyle.w800,
@@ -725,49 +953,33 @@ class _Wait2PreviewCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        AppConstant.wait2SampleDate.toText(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
-                          fontWeight: AppStyle.w500,
-                        ),
-                        AppConstant.wait2SampleTime.toText(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
-                          fontWeight: AppStyle.w500,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                10.height,
-                Row(
-                  children: [
-                    const Icon(
-                      AppIcons.location,
-                      size: 14,
-                      color: AppColors.primaryMuted,
-                    ),
-                    6.width,
-                    Expanded(
-                      child: AppConstant.wait2SampleLocation.toText(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: AppStyle.w500,
-                        maxLine: 1,
-                        overflow: TextOverflow.ellipsis,
+                    if (current?.createdAt != null)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          _formatDate(current!.createdAt!).toText(
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: AppStyle.w500,
+                          ),
+                          _formatTime(current.createdAt!).toText(
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: AppStyle.w500,
+                          ),
+                        ],
                       ),
-                    ),
                   ],
                 ),
                 8.height,
-                AppConstant.wait2SampleCaption.toText(
+                (current?.prompt.isNotEmpty == true
+                        ? current!.prompt
+                        : AppConstant.wait2NoCreationsYet)
+                    .toText(
                   color: AppColors.textPrimary.withValues(alpha: 0.90),
                   fontSize: 14,
                   fontWeight: AppStyle.w400,
-                  maxLine: 3,
+                  maxLine: 4,
                   lineHeight: 1.45,
                 ),
               ],
@@ -777,6 +989,31 @@ class _Wait2PreviewCard extends StatelessWidget {
       ),
     );
   }
+
+  static String _formatDate(DateTime d) =>
+      '${d.day} ${_month(d.month)} ${d.year}';
+
+  static String _formatTime(DateTime d) {
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final m = d.minute.toString().padLeft(2, '0');
+    final ampm = d.hour >= 12 ? 'PM' : 'AM';
+    return '$h:$m $ampm';
+  }
+
+  static String _month(int m) => const [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ][m - 1];
 }
 
 class _PresetVideosCard extends StatelessWidget {
