@@ -25,12 +25,14 @@ class VoiceTemplateException implements Exception {
 class VoiceCloneResult {
   const VoiceCloneResult({
     required this.voiceCloneId,
+    this.klingVoiceId,
     this.voicePreviewUrl,
     this.voiceSampleUrl,
     this.tokenCost = 0,
   });
 
   final String voiceCloneId;
+  final String? klingVoiceId;
   final String? voicePreviewUrl;
   final String? voiceSampleUrl;
   final int tokenCost;
@@ -277,7 +279,7 @@ class VoiceTemplateService {
     try {
       final callable = _functions.httpsCallable(
         'cloneVoiceTemplate',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 180)),
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 240)),
       );
       final result = await callable.call(<String, dynamic>{
         'voiceSampleUrl': voiceSampleUrl,
@@ -289,6 +291,7 @@ class VoiceTemplateService {
       }
       return VoiceCloneResult(
         voiceCloneId: voiceId,
+        klingVoiceId: (data['klingVoiceId'] as String?)?.trim(),
         voicePreviewUrl: (data['voicePreviewUrl'] as String?)?.trim(),
         voiceSampleUrl: (data['voiceSampleUrl'] as String?)?.trim(),
         tokenCost: (data['tokenCost'] as num?)?.toInt() ?? 0,

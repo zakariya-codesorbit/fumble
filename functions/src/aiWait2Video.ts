@@ -3,6 +3,10 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "crypto";
 import { falKey } from "./aiImageMemory";
 import { VIDEO_GENERATION_TOKEN_COST } from "./aiVideoMemory";
+import {
+  buildSpokenDialogueLine,
+  ensureOwnerKlingVoiceId,
+} from "./voiceDialogue";
 
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
@@ -64,13 +68,22 @@ function assertOwnedWait2Urls(uid: string, urls: string[]): string[] {
   return cleaned;
 }
 
-function buildWait2VideoPrompt(prompt: string): string {
+function buildWait2VideoPrompt(
+  prompt: string,
+  spokenLine?: string | null
+): string {
   const story = prompt.trim();
+  const spoken = (spokenLine ?? "").trim();
+  const hasDialogue = spoken.length > 0;
+  const audioRule = hasDialogue
+    ? `Audio: @Element1 speaks naturally in their own voice, saying exactly: "${spoken}". Keep ambient sound under the dialogue. Lip-sync the speaker. No robotic voices or SFX spam.`
+    : "Natural motion and ambient audio. Do not invent unrelated events.";
   const prefix = [
     "Generate one 8s photorealistic 9:16 vertical portrait video that continues the start image as the first frame.",
     "Keep the entire shot in a tall phone frame (portrait), never landscape. Compose motion for upright vertical viewing.",
     "Use the user's story to drive motion, mood, and pacing. Keep subjects consistent with reference images.",
-    "Natural motion and ambient audio. Do not invent unrelated events. No text overlays or watermarks.",
+    audioRule,
+    "No text overlays or watermarks.",
     "Priority: visual continuity with uploaded media → story accuracy → natural motion.",
   ].join(" ");
   const suffix = " Final: continue from the start image in 9:16 portrait and tell the story.";
@@ -89,11 +102,20 @@ async function callFalVideoGenerate(params: {
   prompt: string;
   startImageUrl: string;
   elementImageUrls: string[];
+  /** Kling create-voice id for @Element1 (caller). */
+  ownerVoiceId?: string | null;
 }): Promise<{ videoUrl: string; requestId?: string }> {
-  const elements = params.elementImageUrls.map((url) => ({
-    frontal_image_url: url,
-    reference_image_urls: [url],
-  }));
+  const voiceId = (params.ownerVoiceId ?? "").trim();
+  const elements = params.elementImageUrls.map((url, index) => {
+    const el: Record<string, unknown> = {
+      frontal_image_url: url,
+      reference_image_urls: [url],
+    };
+    if (index === 0 && voiceId) {
+      el.voice_id = voiceId;
+    }
+    return el;
+  });
 
   const submitRes = await fetch(FAL_QUEUE_BASE, {
     method: "POST",
@@ -343,20 +365,29 @@ export const generateWait2AiVideo = onCall(
     const elements =
       elementImageUrls.length > 0 ? elementImageUrls : [startImageUrl];
 
+    const apiKey = falKey.value();
+    const ownerVoiceId = await ensureOwnerKlingVoiceId({ uid, apiKey });
+    const spokenLine = ownerVoiceId
+      ? buildSpokenDialogueLine(prompt)
+      : null;
+
     try {
       await creationRef.set(
         {
           status: "running" satisfies GenerationStatus,
+          ownerVoiceBound: Boolean(ownerVoiceId),
+          spokenLine: spokenLine || null,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
       );
 
       const fal = await callFalVideoGenerate({
-        apiKey: falKey.value(),
-        prompt: buildWait2VideoPrompt(prompt),
+        apiKey,
+        prompt: buildWait2VideoPrompt(prompt, spokenLine),
         startImageUrl,
         elementImageUrls: elements,
+        ownerVoiceId,
       });
 
       const storagePath = `users/${uid}/wait2/${creationId}/output.mp4`;

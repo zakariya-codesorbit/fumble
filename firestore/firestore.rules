@@ -104,6 +104,9 @@ service cloud.firestore {
               'voiceCloneId',
               'voiceCloneModelId',
               'voiceCloneStatus',
+              'klingVoiceId',
+              'klingVoiceModelId',
+              'klingVoiceUpdatedAt',
             ]);
 
       allow delete: if isOwner(userId);

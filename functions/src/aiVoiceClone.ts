@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "crypto";
 import { falKey, IMAGE_GENERATION_TOKEN_COST } from "./aiImageMemory";
+import { createKlingVoiceFromSample } from "./voiceDialogue";
 
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
@@ -144,15 +145,15 @@ async function copyRemoteAudioToStorage(params: {
 }
 
 /**
- * Clone the caller's uploaded voice sample via Fal MiniMax and save
- * voiceCloneId + preview URL on the user profile.
+ * Clone the caller's uploaded voice sample via Fal MiniMax (preview TTS) and
+ * Fal Kling create-voice (video element voice_id). Persist both ids on profile.
  */
 export const cloneVoiceTemplate = onCall(
   {
     invoker: "public",
     enforceAppCheck: false,
     secrets: [falKey],
-    timeoutSeconds: 180,
+    timeoutSeconds: 240,
     memory: "512MiB",
   },
   async (request) => {
@@ -172,6 +173,7 @@ export const cloneVoiceTemplate = onCall(
       .trim()
       .split(/\s+/)[0];
     const previewText = buildPreviewText(firstName);
+    const apiKey = falKey.value();
 
     // Charge coins up front; refund on failure.
     let charged = false;
@@ -199,9 +201,15 @@ export const cloneVoiceTemplate = onCall(
 
     try {
       const fal = await callFalVoiceClone({
-        apiKey: falKey.value(),
+        apiKey,
         audioUrl: sampleUrl,
         previewText,
+      });
+
+      // Kling voice_id is what Full / Wait 2 video elements need.
+      const klingVoiceId = await createKlingVoiceFromSample({
+        apiKey,
+        voiceUrl: sampleUrl,
       });
 
       let voicePreviewUrl: string | null = null;
@@ -217,6 +225,9 @@ export const cloneVoiceTemplate = onCall(
         {
           voiceSampleUrl: sampleUrl,
           voiceCloneId: fal.voiceId,
+          klingVoiceId,
+          klingVoiceModelId: "fal-ai/kling-video/create-voice",
+          klingVoiceUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
           voicePreviewUrl,
           voiceCloneReady: true,
           voiceCloneStatus: "succeeded",
@@ -230,6 +241,7 @@ export const cloneVoiceTemplate = onCall(
       return {
         status: "succeeded",
         voiceCloneId: fal.voiceId,
+        klingVoiceId,
         voicePreviewUrl,
         voiceSampleUrl: sampleUrl,
         tokenCost: VOICE_CLONE_TOKEN_COST,

@@ -38,6 +38,7 @@ const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const crypto_1 = require("crypto");
 const aiImageMemory_1 = require("./aiImageMemory");
+const voiceDialogue_1 = require("./voiceDialogue");
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
 /** Backend-controlled cost (never trust the client). Video is more expensive. */
@@ -102,6 +103,11 @@ function buildVideoPrompt(input) {
     const personA = input.ownerName.trim() || "Person A";
     const personB = input.peerName.trim() || "Person B";
     const meta = input.meta.trim();
+    const spoken = (input.spokenLine ?? "").trim();
+    const hasDialogue = spoken.length > 0;
+    const audioRule = hasDialogue
+        ? `Audio: @Element1 (${personA}) speaks naturally in their own voice, saying exactly: "${spoken}". Keep ambient sound under the dialogue. @Element2 does not speak. Lip-sync @Element1 to the line. No robotic/unintelligible voices or SFX spam.`
+        : "Audio: ambient + soft music under the scene; never invent dialogue/quotes/names. If speech is unreliable, use ambience. No robotic/unintelligible voices or SFX spam.";
     const prefix = [
         "Generate one 8s photorealistic video that continues the locked AI Memory Image as the exact first frame — not a new scene.",
         `@Element1 is exclusively ${personA}. @Element2 is exclusively ${personB}. Keep both faces consistent with their element refs and the start image for the whole clip. No identity swap, blend, morph, or drift.`,
@@ -109,7 +115,7 @@ function buildVideoPrompt(input) {
         "Memory is the source of truth for action. Animate only what fits the memory and start frame — no forced generic handshake/hug/walk/pose. Abstract talk topics = body language only (no charts/text/props). Asides about things they skipped are background color, not the main action.",
         "8s = one continuous moment from the start frame. Finish in-progress actions; do not restart finished ones (e.g. completed handshake → conversation). Gradual motion; no hard cuts, location jumps, or scene resets.",
         "Natural motion: blink, breathe, eye contact, gestures, correct hands/anatomy; spontaneous, not choreographed. Interact with each other, not the camera, unless the memory says so. Subtle camera only; stable lighting/shadows; candid documentary feel.",
-        "Audio: ambient + soft music under the scene; never invent dialogue/quotes/names. If speech is unreliable, use ambience. No robotic/unintelligible voices or SFX spam.",
+        audioRule,
         "Priority: identity → memory accuracy → natural motion → cinematic polish.",
     ].join(" ");
     const suffix = ` Final: @Element1 looks like ${personA}; @Element2 looks like ${personB}; video continues the start image and tells the memory.`;
@@ -143,6 +149,14 @@ async function assertConnectionAccess(uid, peerUid) {
     return snap.data();
 }
 async function callFalVideoGenerate(params) {
+    const ownerElement = {
+        frontal_image_url: params.ownerPhotoUrl,
+        reference_image_urls: [params.ownerPhotoUrl],
+    };
+    const voiceId = (params.ownerVoiceId ?? "").trim();
+    if (voiceId) {
+        ownerElement.voice_id = voiceId;
+    }
     const submitRes = await fetch(FAL_QUEUE_BASE, {
         method: "POST",
         headers: {
@@ -153,10 +167,7 @@ async function callFalVideoGenerate(params) {
             prompt: params.prompt,
             start_image_url: params.startImageUrl,
             elements: [
-                {
-                    frontal_image_url: params.ownerPhotoUrl,
-                    reference_image_urls: [params.ownerPhotoUrl],
-                },
+                ownerElement,
                 {
                     frontal_image_url: params.peerPhotoUrl,
                     reference_image_urls: [params.peerPhotoUrl],
@@ -443,23 +454,32 @@ exports.generateAiVideoMemory = (0, https_1.onCall)({
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
     });
+    const apiKey = aiImageMemory_1.falKey.value();
+    const ownerVoiceId = await (0, voiceDialogue_1.ensureOwnerKlingVoiceId)({ uid, apiKey });
+    const spokenLine = ownerVoiceId
+        ? (0, voiceDialogue_1.buildSpokenDialogueLine)(memory)
+        : null;
     const prompt = buildVideoPrompt({
         memory,
         meta: formatEncounterMeta(connection),
         ownerName: String(owner.name ?? "Person A"),
         peerName: String(connection.name ?? "Person B"),
+        spokenLine,
     });
     try {
         await generationRef.set({
             status: "running",
+            ownerVoiceBound: Boolean(ownerVoiceId),
+            spokenLine: spokenLine || null,
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
         const fal = await callFalVideoGenerate({
-            apiKey: aiImageMemory_1.falKey.value(),
+            apiKey,
             prompt,
             startImageUrl: lockedImageUrl,
             ownerPhotoUrl: ownerPhoto,
             peerPhotoUrl: peerPhoto,
+            ownerVoiceId,
         });
         const storagePath = `users/${uid}/connections/${peerUid}/aiVideos/${generationId}.mp4`;
         const stored = await copyRemoteVideoToStorage({

@@ -20,6 +20,7 @@ class UserProfile {
     this.voiceCloneReady = false,
     this.voiceSampleUrl,
     this.voiceCloneId,
+    this.klingVoiceId,
     this.voicePreviewUrl,
     this.createdAt,
     this.lastActiveAt,
@@ -51,8 +52,11 @@ class UserProfile {
   /// Uploaded reference sample used for cloning.
   final String? voiceSampleUrl;
 
-  /// MiniMax / Fal custom voice id for dialogue TTS.
+  /// MiniMax / Fal custom voice id (preview TTS).
   final String? voiceCloneId;
+
+  /// Kling create-voice id bound to Full / Wait 2 video @Element1.
+  final String? klingVoiceId;
 
   /// AI-spoken preview of the cloned voice.
   final String? voicePreviewUrl;
@@ -117,6 +121,7 @@ class UserProfile {
       voiceCloneReady: data['voiceCloneReady'] as bool? ?? false,
       voiceSampleUrl: (data['voiceSampleUrl'] as String?)?.trim(),
       voiceCloneId: (data['voiceCloneId'] as String?)?.trim(),
+      klingVoiceId: (data['klingVoiceId'] as String?)?.trim(),
       voicePreviewUrl: (data['voicePreviewUrl'] as String?)?.trim(),
       createdAt: _asDateTime(data['createdAt']),
       lastActiveAt: _asDateTime(data['lastActiveAt']),
@@ -142,6 +147,7 @@ class UserProfile {
       'voiceCloneReady': voiceCloneReady,
       'voiceSampleUrl': voiceSampleUrl,
       'voiceCloneId': voiceCloneId,
+      'klingVoiceId': klingVoiceId,
       'voicePreviewUrl': voicePreviewUrl,
       'createdAt': FieldValue.serverTimestamp(),
       'lastActiveAt': FieldValue.serverTimestamp(),
@@ -167,6 +173,7 @@ class UserProfile {
     bool? voiceCloneReady,
     String? voiceSampleUrl,
     String? voiceCloneId,
+    String? klingVoiceId,
     String? voicePreviewUrl,
     bool clearVoice = false,
     DateTime? createdAt,
@@ -192,6 +199,7 @@ class UserProfile {
       voiceSampleUrl:
           clearVoice ? null : (voiceSampleUrl ?? this.voiceSampleUrl),
       voiceCloneId: clearVoice ? null : (voiceCloneId ?? this.voiceCloneId),
+      klingVoiceId: clearVoice ? null : (klingVoiceId ?? this.klingVoiceId),
       voicePreviewUrl:
           clearVoice ? null : (voicePreviewUrl ?? this.voicePreviewUrl),
       createdAt: createdAt ?? this.createdAt,
@@ -219,6 +227,7 @@ class UserProfile {
       'voiceCloneReady': voiceCloneReady,
       'voiceSampleUrl': voiceSampleUrl,
       'voiceCloneId': voiceCloneId,
+      'klingVoiceId': klingVoiceId,
       'voicePreviewUrl': voicePreviewUrl,
       'createdAt': createdAt?.millisecondsSinceEpoch,
     };
@@ -245,6 +254,7 @@ class UserProfile {
       voiceCloneReady: json['voiceCloneReady'] as bool? ?? false,
       voiceSampleUrl: (json['voiceSampleUrl'] as String?)?.trim(),
       voiceCloneId: (json['voiceCloneId'] as String?)?.trim(),
+      klingVoiceId: (json['klingVoiceId'] as String?)?.trim(),
       voicePreviewUrl: (json['voicePreviewUrl'] as String?)?.trim(),
       createdAt: createdAtMs is int
           ? DateTime.fromMillisecondsSinceEpoch(createdAtMs)

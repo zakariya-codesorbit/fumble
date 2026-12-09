@@ -323,6 +323,7 @@ class ProfileNotifier extends Notifier<ProfileEditState> {
   Future<void> applyVoiceCloneResult({
     required String voiceSampleUrl,
     required String voiceCloneId,
+    String? klingVoiceId,
     String? voicePreviewUrl,
   }) async {
     final profile = _currentProfile;
@@ -332,6 +333,7 @@ class ProfileNotifier extends Notifier<ProfileEditState> {
       voiceCloneReady: true,
       voiceSampleUrl: voiceSampleUrl,
       voiceCloneId: voiceCloneId,
+      klingVoiceId: klingVoiceId,
       voicePreviewUrl: voicePreviewUrl,
     );
     unawaited(LocalPrefs.saveUserProfile(next));

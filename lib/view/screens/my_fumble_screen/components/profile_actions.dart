@@ -47,11 +47,13 @@ abstract final class ProfileActions {
     required WidgetRef ref,
     required String voiceSampleUrl,
     required String voiceCloneId,
+    String? klingVoiceId,
     String? voicePreviewUrl,
   }) {
     return ref.read(profileNotifierProvider.notifier).applyVoiceCloneResult(
           voiceSampleUrl: voiceSampleUrl,
           voiceCloneId: voiceCloneId,
+          klingVoiceId: klingVoiceId,
           voicePreviewUrl: voicePreviewUrl,
         );
   }

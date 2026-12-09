@@ -346,6 +346,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
         ref: ref,
         voiceSampleUrl: clone.voiceSampleUrl ?? sampleUrl,
         voiceCloneId: clone.voiceCloneId,
+        klingVoiceId: clone.klingVoiceId,
         voicePreviewUrl: clone.voicePreviewUrl,
       );
       if (!mounted) return;

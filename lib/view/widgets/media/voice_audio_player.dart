@@ -110,8 +110,18 @@ class _VoiceAudioPlayerState extends State<VoiceAudioPlayer> {
   }
 
   void _bind() {
-    _stateSub = widget.service.playerStateStream.listen((state) {
+    _stateSub = widget.service.playerStateStream.listen((state) async {
       if (!mounted) return;
+      if (state.processingState == ProcessingState.completed) {
+        await widget.service.pause();
+        await widget.service.seek(Duration.zero);
+        if (!mounted) return;
+        setState(() {
+          _playing = false;
+          _position = Duration.zero;
+        });
+        return;
+      }
       setState(() => _playing = state.playing);
     });
     _positionSub = widget.service.positionStream.listen((pos) {
