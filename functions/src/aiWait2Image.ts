@@ -13,6 +13,10 @@ const FAL_REF_MODEL = "fal-ai/flux-pro/kontext/max/multi";
 const FAL_GUIDANCE_SCALE = 4.5;
 const MAX_REFS = 4;
 const MIN_PROMPT_CHARS = 8;
+/** Matches Wait 2 UI preview — vertical phone frame (Base44 aspect-[9/16]). */
+const IMAGE_ASPECT_RATIO = "9:16";
+/** Fal flux preset for 9:16 (576×1024). */
+const IMAGE_SIZE_PRESET = "portrait_16_9";
 
 type GenerationStatus =
   | "pending"
@@ -58,7 +62,8 @@ function assertOwnedWait2Urls(uid: string, urls: string[]): string[] {
 function buildWait2ImagePrompt(prompt: string, hasRefs: boolean): string {
   const story = prompt.trim();
   return [
-    "Create one photorealistic vertical image for a personal visual story.",
+    "Create one photorealistic 9:16 vertical portrait image for a personal visual story — tall phone frame, not landscape.",
+    "Compose for portrait orientation: subject and scene fill a vertical frame as if shot on a phone held upright.",
     "Follow the user's written story as the source of truth for scene, place, subjects, activity, and mood.",
     "Do not invent unrelated events, people, or objects not supported by the story.",
     "Realistic anatomy and proportions. Natural lighting. No text, watermarks, logos, or captions in the image.",
@@ -83,7 +88,7 @@ async function callFalTextToImage(params: {
     },
     body: JSON.stringify({
       prompt: params.prompt,
-      image_size: "portrait_16_9",
+      image_size: IMAGE_SIZE_PRESET,
       num_images: 1,
       output_format: "jpeg",
       safety_tolerance: "2",
@@ -119,7 +124,7 @@ async function callFalWithRefs(params: {
     body: JSON.stringify({
       prompt: params.prompt,
       image_urls: params.imageUrls,
-      aspect_ratio: "9:16",
+      aspect_ratio: IMAGE_ASPECT_RATIO,
       num_images: 1,
       output_format: "jpeg",
       safety_tolerance: "2",

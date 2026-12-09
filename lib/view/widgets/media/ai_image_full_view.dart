@@ -66,30 +66,28 @@ class _AiImageFullViewPageState extends State<AiImageFullViewPage> {
                     maxWidth: size.width,
                     maxHeight: size.height,
                   ),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: CachedNetworkImage(
-                      imageUrl: widget.imageUrl,
-                      fit: BoxFit.contain,
-                      alignment: Alignment.center,
-                      width: double.infinity,
-                      height: double.infinity,
-                      placeholder: (_, _) => const Center(
-                        child: SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.primary,
-                          ),
+                  // No fixed aspect — supports Full/Half 16:9 and Wait 2 9:16.
+                  child: CachedNetworkImage(
+                    imageUrl: widget.imageUrl,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.center,
+                    width: size.width,
+                    height: size.height,
+                    placeholder: (_, _) => const Center(
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primary,
                         ),
                       ),
-                      errorWidget: (_, _, _) => const Center(
-                        child: Icon(
-                          AppIcons.autoAwesome,
-                          color: AppColors.primary,
-                          size: 40,
-                        ),
+                    ),
+                    errorWidget: (_, _, _) => const Center(
+                      child: Icon(
+                        AppIcons.autoAwesome,
+                        color: AppColors.primary,
+                        size: 40,
                       ),
                     ),
                   ),

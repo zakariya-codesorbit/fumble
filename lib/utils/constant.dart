@@ -294,6 +294,10 @@ abstract final class AppConstant {
   static const String whileYouWait2Fumble = 'WHILE YOU WAIT 2 FUMBLE';
   static const String wait2CaptureHint =
       'Capture a 5 to 8 second vertical video of a moment — travels, a night out, whatever you want to remember until it becomes a Fumble.';
+  /// Wait 2 media frame — matches Base44 `aspect-[9/16]`.
+  static const double wait2AspectRatio = 9 / 16;
+  /// Base44 preview: `max-h-[26rem]` (26 × 16 = 416).
+  static const double wait2PreviewMaxHeight = 416;
   static const String wait2TypeItOrSayIt = 'TYPE IT OR SAY IT IN ONE GO';
   static const String wait2ThreeThingsHint =
       'Three things are needed: where you are, who should be in the video, and what you are doing.';

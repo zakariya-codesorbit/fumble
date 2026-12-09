@@ -192,8 +192,8 @@ class _Wait2PresetDetailScreenState
                       child: AiTestVideoPlayer(
                         url: preset.videoUrl,
                         posterImageUrl: preset.imageUrl,
-                        aspectRatio: 9 / 16,
-                        fit: BoxFit.cover,
+                        aspectRatio: AppConstant.wait2AspectRatio,
+                        fit: BoxFit.contain,
                         backgroundColor: AppColors.background,
                         borderRadius: BorderRadius.circular(15),
                         showBorder: false,

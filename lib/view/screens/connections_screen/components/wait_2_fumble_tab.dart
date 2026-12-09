@@ -147,7 +147,9 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
       var uploadedUrls = <String>[];
       if (_pickedImages.isNotEmpty) {
         final draftId = const Uuid().v4();
-        uploadedUrls = await ref.read(wait2MediaServiceProvider).uploadInputs(
+        uploadedUrls = await ref
+            .read(wait2MediaServiceProvider)
+            .uploadInputs(
               creationId: draftId,
               files: List<XFile>.from(_pickedImages),
             );
@@ -155,10 +157,9 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
       if (mounted) setState(() => _uploading = false);
 
       if (useAiImage) {
-        final result = await ref.read(wait2AiImageServiceProvider).generate(
-              prompt: prompt,
-              referenceImageUrls: uploadedUrls,
-            );
+        final result = await ref
+            .read(wait2AiImageServiceProvider)
+            .generate(prompt: prompt, referenceImageUrls: uploadedUrls);
         if (!mounted) return;
         showAppToast(AppConstant.wait2ImageReady);
         if (result.outputImageUrl != null) {
@@ -166,10 +167,9 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
           // preview via stream
         }
       } else {
-        final result = await ref.read(wait2AiVideoServiceProvider).generate(
-              prompt: prompt,
-              sourceMediaUrls: uploadedUrls,
-            );
+        final result = await ref
+            .read(wait2AiVideoServiceProvider)
+            .generate(prompt: prompt, sourceMediaUrls: uploadedUrls);
         if (!mounted) return;
         showAppToast(AppConstant.wait2VideoReady);
         debugPrint('[Wait2] video ready ${result.outputVideoUrl}');
@@ -394,12 +394,12 @@ class _MakeYourOwnCard extends StatelessWidget {
               label: uploading
                   ? AppConstant.wait2Uploading
                   : generating
-                      ? (mediaSource == _MediaSource.generateWithAi
-                          ? AppConstant.wait2GeneratingImage
-                          : AppConstant.wait2GeneratingVideo)
-                      : mediaSource == _MediaSource.generateWithAi
-                          ? AppConstant.wait2GenerateImage
-                          : AppConstant.generateVideoMemory,
+                  ? (mediaSource == _MediaSource.generateWithAi
+                        ? AppConstant.wait2GeneratingImage
+                        : AppConstant.wait2GeneratingVideo)
+                  : mediaSource == _MediaSource.generateWithAi
+                  ? AppConstant.wait2GenerateImage
+                  : AppConstant.generateVideoMemory,
               icon: mediaSource == _MediaSource.generateWithAi
                   ? AppIcons.autoAwesome
                   : AppIcons.videocam,
@@ -781,123 +781,130 @@ class _Wait2CreationsPreview extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(23)),
-            child: ColoredBox(
-              color: AppColors.background,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 416),
-                    child: AspectRatio(
-                      aspectRatio: 9 / 16,
+            // Base44: aspect-[9/16] max-h-[26rem] w-full bg-black object-contain
+            child: SizedBox(
+              width: double.infinity,
+              height: AppConstant.wait2PreviewMaxHeight,
+              child: ColoredBox(
+                color: AppColors.background,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
                       child: busy
                           ? AiImageGeneratingOverlay(
                               messages: uploading
                                   ? const [AppConstant.wait2Uploading]
                                   : isAiImageMode
-                                      ? AppConstant.aiImageGeneratingMessages
-                                      : AppConstant.aiVideoGeneratingMessages,
+                                  ? AppConstant.aiImageGeneratingMessages
+                                  : AppConstant.aiVideoGeneratingMessages,
                               icon: isAiImageMode
                                   ? AppIcons.autoAwesome
                                   : AppIcons.videocam,
                             )
                           : pageCount == 0
-                              ? Center(
-                                  child: AppConstant.wait2NoCreationsYet.toText(
-                                    color: AppColors.textDisabled,
-                                    fontSize: 13,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                )
-                              : PageView.builder(
-                                  controller: pageController,
-                                  itemCount: pageCount,
-                                  onPageChanged: onPageChanged,
-                                  itemBuilder: (context, index) {
-                                    final item = creations[index];
-                                    final video = item.outputVideoUrl?.trim();
-                                    final image = item.outputImageUrl?.trim();
-                                    if (video != null && video.isNotEmpty) {
-                                      return AiTestVideoPlayer(
-                                        url: video,
-                                        aspectRatio: 9 / 16,
+                          ? Center(
+                              child: AppConstant.wait2NoCreationsYet.toText(
+                                color: AppColors.textDisabled,
+                                fontSize: 13,
+                                textAlign: TextAlign.center,
+                              ),
+                            )
+                          : PageView.builder(
+                              controller: pageController,
+                              itemCount: pageCount,
+                              onPageChanged: onPageChanged,
+                              itemBuilder: (context, index) {
+                                final item = creations[index];
+                                final video = item.outputVideoUrl?.trim();
+                                final image = item.outputImageUrl?.trim();
+                                if (video != null && video.isNotEmpty) {
+                                  return AiTestVideoPlayer(
+                                    url: video,
+                                    aspectRatio: AppConstant.wait2AspectRatio,
+                                    fillsParent: true,
+                                    fit: BoxFit.contain,
+                                    backgroundColor: AppColors.background,
+                                    borderRadius: BorderRadius.zero,
+                                    showBorder: false,
+                                  );
+                                }
+                                if (image != null && image.isNotEmpty) {
+                                  return GestureDetector(
+                                    onTap: () => showAiImageFullView(
+                                      context: context,
+                                      imageUrl: image,
+                                    ),
+                                    child: ColoredBox(
+                                      color: AppColors.background,
+                                      child: CachedNetworkImage(
+                                        imageUrl: image,
                                         fit: BoxFit.contain,
-                                        backgroundColor: AppColors.background,
-                                        borderRadius: BorderRadius.zero,
-                                        showBorder: false,
-                                      );
-                                    }
-                                    if (image != null && image.isNotEmpty) {
-                                      return GestureDetector(
-                                        onTap: () => showAiImageFullView(
-                                          context: context,
-                                          imageUrl: image,
-                                        ),
-                                        child: CachedNetworkImage(
-                                          imageUrl: image,
-                                          fit: BoxFit.contain,
-                                          placeholder: (_, _) => const Center(
-                                            child: CircularProgressIndicator(
-                                              color: AppColors.primaryMuted,
-                                            ),
-                                          ),
-                                          errorWidget: (_, _, _) => const Icon(
-                                            AppIcons.photoLibrary,
-                                            color: AppColors.textTertiary,
+                                        width: double.infinity,
+                                        height: double.infinity,
+                                        placeholder: (_, _) => const Center(
+                                          child: CircularProgressIndicator(
+                                            color: AppColors.primaryMuted,
                                           ),
                                         ),
-                                      );
-                                    }
-                                    return Center(
-                                      child: item.status.toText(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 12,
+                                        errorWidget: (_, _, _) => const Icon(
+                                          AppIcons.photoLibrary,
+                                          color: AppColors.textTertiary,
+                                        ),
                                       ),
-                                    );
-                                  },
-                                ),
+                                    ),
+                                  );
+                                }
+                                return Center(
+                                  child: item.status.toText(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                );
+                              },
+                            ),
                     ),
-                  ),
-                  if (pageCount > 0 && !busy)
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.background.withValues(alpha: 0.70),
-                          borderRadius: BorderRadius.circular(
-                            AppStyle.radiusPill,
+                    if (pageCount > 0 && !busy)
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.background.withValues(alpha: 0.70),
+                            borderRadius: BorderRadius.circular(
+                              AppStyle.radiusPill,
+                            ),
+                          ),
+                          child: '${safeIndex + 1} of $pageCount'.toText(
+                            color: const Color(0xFFF7F5EF),
+                            fontSize: 10,
+                            fontWeight: AppStyle.w700,
+                            letterSpacing: 0.8,
                           ),
                         ),
-                        child: '${safeIndex + 1} of $pageCount'.toText(
-                          color: const Color(0xFFF7F5EF),
-                          fontSize: 10,
-                          fontWeight: AppStyle.w700,
-                          letterSpacing: 0.8,
+                      ),
+                    if (showLeft && !busy)
+                      Positioned(
+                        left: 8,
+                        child: _GoldNavArrow(
+                          icon: Icons.chevron_left_rounded,
+                          onTap: onPrevious,
                         ),
                       ),
-                    ),
-                  if (showLeft && !busy)
-                    Positioned(
-                      left: 8,
-                      child: _GoldNavArrow(
-                        icon: Icons.chevron_left_rounded,
-                        onTap: onPrevious,
+                    if (showRight && !busy)
+                      Positioned(
+                        right: 8,
+                        child: _GoldNavArrow(
+                          icon: Icons.chevron_right_rounded,
+                          onTap: onNext,
+                        ),
                       ),
-                    ),
-                  if (showRight && !busy)
-                    Positioned(
-                      right: 8,
-                      child: _GoldNavArrow(
-                        icon: Icons.chevron_right_rounded,
-                        onTap: onNext,
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -932,15 +939,15 @@ class _Wait2CreationsPreview extends StatelessWidget {
                           (current == null
                                   ? AppConstant.connectionsTabWait2Fumble
                                   : (current.isVideo
-                                      ? AppConstant.generateVideoMemory
-                                      : AppConstant.wait2GenerateImage))
+                                        ? AppConstant.generateVideoMemory
+                                        : AppConstant.wait2GenerateImage))
                               .toText(
-                            color: AppColors.textPrimary,
-                            fontSize: 18,
-                            fontWeight: AppStyle.w800,
-                            maxLine: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                                color: AppColors.textPrimary,
+                                fontSize: 18,
+                                fontWeight: AppStyle.w800,
+                                maxLine: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                           2.height,
                           AppConstant.connectionsTabWait2Fumble.toText(
                             color: AppColors.primary,
@@ -976,12 +983,12 @@ class _Wait2CreationsPreview extends StatelessWidget {
                         ? current!.prompt
                         : AppConstant.wait2NoCreationsYet)
                     .toText(
-                  color: AppColors.textPrimary.withValues(alpha: 0.90),
-                  fontSize: 14,
-                  fontWeight: AppStyle.w400,
-                  maxLine: 4,
-                  lineHeight: 1.45,
-                ),
+                      color: AppColors.textPrimary.withValues(alpha: 0.90),
+                      fontSize: 14,
+                      fontWeight: AppStyle.w400,
+                      maxLine: 4,
+                      lineHeight: 1.45,
+                    ),
               ],
             ),
           ),
@@ -1001,19 +1008,19 @@ class _Wait2CreationsPreview extends StatelessWidget {
   }
 
   static String _month(int m) => const [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-      ][m - 1];
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ][m - 1];
 }
 
 class _PresetVideosCard extends StatelessWidget {

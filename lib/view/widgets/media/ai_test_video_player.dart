@@ -16,6 +16,7 @@ class AiTestVideoPlayer extends StatefulWidget {
     this.url,
     this.posterImageUrl,
     this.aspectRatio = 3 / 4,
+    this.fillsParent = false,
     this.fit = BoxFit.cover,
     this.backgroundColor,
     this.borderRadius,
@@ -29,6 +30,10 @@ class AiTestVideoPlayer extends StatefulWidget {
 
   /// Portrait frame by default (3:4), matching AI video memory design.
   final double aspectRatio;
+
+  /// When true, expand to parent (e.g. Wait 2 Base44 full-width max-height
+  /// preview) instead of locking to [aspectRatio].
+  final bool fillsParent;
 
   /// Use [BoxFit.contain] to center portrait video with letterboxing.
   final BoxFit fit;
@@ -164,24 +169,28 @@ class _AiTestVideoPlayerState extends State<AiTestVideoPlayer> {
   Widget build(BuildContext context) {
     final moreTap =
         _hasUrl && widget.showMoreOptions ? _handleMoreTap : null;
+    final surface = _VideoSurface(
+      controller: _controller,
+      ready: _ready,
+      failed: _failed,
+      hasVideoUrl: _hasUrl,
+      posterImageUrl: widget.posterImageUrl,
+      fit: widget.fit,
+      backgroundColor: widget.backgroundColor ?? AppColors.background,
+      borderRadius: widget.borderRadius ?? BorderRadius.circular(14),
+      showBorder: widget.showBorder,
+      onPlayTap: _hasUrl ? _togglePlay : null,
+      onMuteTap: _hasUrl ? _toggleMute : null,
+      onFullscreenTap: _hasUrl ? _openFullscreen : null,
+      onMoreTap: moreTap,
+      fullscreenIcon: Icons.fullscreen_rounded,
+    );
+    if (widget.fillsParent) {
+      return SizedBox.expand(child: surface);
+    }
     return AspectRatio(
       aspectRatio: widget.aspectRatio,
-      child: _VideoSurface(
-        controller: _controller,
-        ready: _ready,
-        failed: _failed,
-        hasVideoUrl: _hasUrl,
-        posterImageUrl: widget.posterImageUrl,
-        fit: widget.fit,
-        backgroundColor: widget.backgroundColor ?? AppColors.background,
-        borderRadius: widget.borderRadius ?? BorderRadius.circular(14),
-        showBorder: widget.showBorder,
-        onPlayTap: _hasUrl ? _togglePlay : null,
-        onMuteTap: _hasUrl ? _toggleMute : null,
-        onFullscreenTap: _hasUrl ? _openFullscreen : null,
-        onMoreTap: moreTap,
-        fullscreenIcon: Icons.fullscreen_rounded,
-      ),
+      child: surface,
     );
   }
 }

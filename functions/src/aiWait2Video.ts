@@ -67,12 +67,13 @@ function assertOwnedWait2Urls(uid: string, urls: string[]): string[] {
 function buildWait2VideoPrompt(prompt: string): string {
   const story = prompt.trim();
   const prefix = [
-    "Generate one 8s photorealistic vertical video that continues the start image as the first frame.",
+    "Generate one 8s photorealistic 9:16 vertical portrait video that continues the start image as the first frame.",
+    "Keep the entire shot in a tall phone frame (portrait), never landscape. Compose motion for upright vertical viewing.",
     "Use the user's story to drive motion, mood, and pacing. Keep subjects consistent with reference images.",
     "Natural motion and ambient audio. Do not invent unrelated events. No text overlays or watermarks.",
     "Priority: visual continuity with uploaded media → story accuracy → natural motion.",
   ].join(" ");
-  const suffix = " Final: continue from the start image and tell the story.";
+  const suffix = " Final: continue from the start image in 9:16 portrait and tell the story.";
   const fixed = prefix.length + suffix.length + " Story: ".length;
   const budget = Math.max(60, FAL_VIDEO_PROMPT_MAX_CHARS - fixed);
   const clipped =
