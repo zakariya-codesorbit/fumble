@@ -70,8 +70,11 @@ class UserRepository {
     bool? shareEmail,
     bool? shareWhatsApp,
     String? gender,
-    // aiCoins is Functions/Admin-only — never accept from client callers.
+    // aiCoins / voiceCloneId are Functions/Admin-only — never accept from
+    // client callers except sample URL + ready flag after a successful clone.
     bool? voiceCloneReady,
+    String? voiceSampleUrl,
+    String? voicePreviewUrl,
   }) async {
     final userSnap = await _userRef(uid).get();
     if (!userSnap.exists || userSnap.data() == null) return;
@@ -94,6 +97,14 @@ class UserRepository {
     if (shareWhatsApp != null) data['shareWhatsApp'] = shareWhatsApp;
     if (gender != null) data['gender'] = gender;
     if (voiceCloneReady != null) data['voiceCloneReady'] = voiceCloneReady;
+    if (voiceSampleUrl != null) {
+      data['voiceSampleUrl'] =
+          voiceSampleUrl.isEmpty ? null : voiceSampleUrl.trim();
+    }
+    if (voicePreviewUrl != null) {
+      data['voicePreviewUrl'] =
+          voicePreviewUrl.isEmpty ? null : voicePreviewUrl.trim();
+    }
 
     final nextName = name?.trim() ?? current.name;
     final nextPhoto = photoUrl != null

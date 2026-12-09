@@ -73,8 +73,40 @@ abstract final class AppConstant {
       '“Hey, this is $firstName. I’m recording this so Fumble knows my voice. Tonight I’ll be the one laughing too loud, so text me when you’re close and I’ll come find you.”';
   static const String recordMyVoice = 'Record my voice';
   static const String recordingVoice = 'Recording…';
+  static const String stopRecordingVoice = 'Stop recording';
+  static const String voiceUploading = 'Uploading your voice…';
+  static const String voiceCloning = 'Creating your voice clone…';
   static const String voiceSaved = 'Voice template saved';
   static const String voiceAlreadySaved = 'Voice template ready';
+  static const String playVoicePreview = 'Play preview';
+  static const String stopVoicePreview = 'Stop preview';
+  static const String reRecordVoice = 'Re-record';
+  static const String saveVoice = 'Save voice';
+  static const String voiceOptions = 'Audio options';
+  static const String voiceDownloading = 'Downloading audio…';
+  static const String voiceDownloadFailed = 'Couldn’t download this audio.';
+  static const String voiceSaveFailed =
+      'Could not save that voice note. Try again.';
+  static const String voiceReviewHint =
+      'Saving stores this recording as your voice file for every dialogue video.';
+  static String voiceSecondsRecorded(int seconds) =>
+      '${seconds}S RECORDED';
+  static const String voiceTooShort =
+      'Keep reading for at least 10 seconds so we can clone your voice.';
+  static const String voiceRecordFailed =
+      'Couldn’t capture that recording. Try again.';
+  static const String voiceCloneFailed =
+      'Couldn’t create your voice clone. Try again.';
+  static const String voiceCloneTimeout =
+      'Voice cloning timed out. Please try again.';
+  static const String notEnoughAiCoins =
+      'Not enough AI coins. Earn or buy more to continue.';
+  static String voiceRecordingTimer(int seconds, int minSeconds) =>
+      '${seconds}s · need ${minSeconds}s+';
+  static const String voiceReadyHint =
+      'Your voice is ready for dialogue videos. Play the AI preview or re-record anytime.';
+  static const String voiceRecordHint =
+      'Speak clearly for 10–45 seconds. Tap stop when you finish the prompt.';
   static const String aiImageComingSoon = 'AI image generation is coming soon.';
   static const String memberSince = 'Member since';
   static const String editProfile = 'Edit profile';

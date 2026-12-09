@@ -18,6 +18,9 @@ class UserProfile {
     this.gender,
     this.aiCoins = 100,
     this.voiceCloneReady = false,
+    this.voiceSampleUrl,
+    this.voiceCloneId,
+    this.voicePreviewUrl,
     this.createdAt,
     this.lastActiveAt,
   });
@@ -42,8 +45,17 @@ class UserProfile {
   /// Tokens for AI image / dialogue generation.
   final int aiCoins;
 
-  /// True after the user has recorded a FalAI voice-clone sample.
+  /// True after a successful Fal voice-clone enrollment.
   final bool voiceCloneReady;
+
+  /// Uploaded reference sample used for cloning.
+  final String? voiceSampleUrl;
+
+  /// MiniMax / Fal custom voice id for dialogue TTS.
+  final String? voiceCloneId;
+
+  /// AI-spoken preview of the cloned voice.
+  final String? voicePreviewUrl;
 
   final DateTime? createdAt;
   final DateTime? lastActiveAt;
@@ -67,6 +79,8 @@ class UserProfile {
   bool get hasAboutMe => _filled(aboutMe);
 
   bool get hasLocation => _filled(location);
+
+  bool get hasVoicePreview => _filled(voicePreviewUrl);
 
   bool get isOnboardingComplete => hasPhoto && hasPhone;
 
@@ -101,6 +115,9 @@ class UserProfile {
       // New profiles write aiCoins on create; generate seeds older accounts.
       aiCoins: (data['aiCoins'] as num?)?.toInt() ?? 0,
       voiceCloneReady: data['voiceCloneReady'] as bool? ?? false,
+      voiceSampleUrl: (data['voiceSampleUrl'] as String?)?.trim(),
+      voiceCloneId: (data['voiceCloneId'] as String?)?.trim(),
+      voicePreviewUrl: (data['voicePreviewUrl'] as String?)?.trim(),
       createdAt: _asDateTime(data['createdAt']),
       lastActiveAt: _asDateTime(data['lastActiveAt']),
     );
@@ -123,6 +140,9 @@ class UserProfile {
       'gender': gender,
       'aiCoins': aiCoins,
       'voiceCloneReady': voiceCloneReady,
+      'voiceSampleUrl': voiceSampleUrl,
+      'voiceCloneId': voiceCloneId,
+      'voicePreviewUrl': voicePreviewUrl,
       'createdAt': FieldValue.serverTimestamp(),
       'lastActiveAt': FieldValue.serverTimestamp(),
     };
@@ -145,6 +165,10 @@ class UserProfile {
     bool clearGender = false,
     int? aiCoins,
     bool? voiceCloneReady,
+    String? voiceSampleUrl,
+    String? voiceCloneId,
+    String? voicePreviewUrl,
+    bool clearVoice = false,
     DateTime? createdAt,
     DateTime? lastActiveAt,
   }) {
@@ -164,7 +188,12 @@ class UserProfile {
       shareWhatsApp: shareWhatsApp ?? this.shareWhatsApp,
       gender: clearGender ? null : (gender ?? this.gender),
       aiCoins: aiCoins ?? this.aiCoins,
-      voiceCloneReady: voiceCloneReady ?? this.voiceCloneReady,
+      voiceCloneReady: clearVoice ? false : (voiceCloneReady ?? this.voiceCloneReady),
+      voiceSampleUrl:
+          clearVoice ? null : (voiceSampleUrl ?? this.voiceSampleUrl),
+      voiceCloneId: clearVoice ? null : (voiceCloneId ?? this.voiceCloneId),
+      voicePreviewUrl:
+          clearVoice ? null : (voicePreviewUrl ?? this.voicePreviewUrl),
       createdAt: createdAt ?? this.createdAt,
       lastActiveAt: lastActiveAt ?? this.lastActiveAt,
     );
@@ -188,6 +217,9 @@ class UserProfile {
       'gender': gender,
       'aiCoins': aiCoins,
       'voiceCloneReady': voiceCloneReady,
+      'voiceSampleUrl': voiceSampleUrl,
+      'voiceCloneId': voiceCloneId,
+      'voicePreviewUrl': voicePreviewUrl,
       'createdAt': createdAt?.millisecondsSinceEpoch,
     };
   }
@@ -211,6 +243,9 @@ class UserProfile {
       gender: _normalizeGender(json['gender'] as String?),
       aiCoins: (json['aiCoins'] as num?)?.toInt() ?? 0,
       voiceCloneReady: json['voiceCloneReady'] as bool? ?? false,
+      voiceSampleUrl: (json['voiceSampleUrl'] as String?)?.trim(),
+      voiceCloneId: (json['voiceCloneId'] as String?)?.trim(),
+      voicePreviewUrl: (json['voicePreviewUrl'] as String?)?.trim(),
       createdAt: createdAtMs is int
           ? DateTime.fromMillisecondsSinceEpoch(createdAtMs)
           : null,

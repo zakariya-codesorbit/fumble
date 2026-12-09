@@ -50,7 +50,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Fumble uses your location while you use the app to save where you met someone and to suggest your phone country code.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Fumble uses the microphone so you can record a short voice memory about how you met after a Fumble.</string>
+	<string>Fumble uses the microphone to record your voice template for dialogue videos and short voice memories about how you met someone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Fumble may save photos you capture so you can use them as your profile photo.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

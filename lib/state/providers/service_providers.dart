@@ -23,6 +23,7 @@ import '../../services/half_fumble/invite_link_service.dart';
 import '../../services/offline/connection_sync.dart';
 import '../../services/offline/offline_fumble_queue.dart';
 import '../../services/speech/voice_memory_service.dart';
+import '../../services/speech/voice_template_service.dart';
 import '../../services/ai/ai_image_memory_service.dart';
 import '../../services/ai/ai_video_memory_service.dart';
 import '../../services/ai/half_fumble_ai_image_service.dart';
@@ -76,6 +77,12 @@ final wait2CreationsProvider =
 
 final voiceMemoryServiceProvider = Provider<VoiceMemoryService>((ref) {
   final service = VoiceMemoryService();
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+final voiceTemplateServiceProvider = Provider<VoiceTemplateService>((ref) {
+  final service = VoiceTemplateService();
   ref.onDispose(service.dispose);
   return service;
 });

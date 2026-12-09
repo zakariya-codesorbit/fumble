@@ -320,22 +320,30 @@ class ProfileNotifier extends Notifier<ProfileEditState> {
     }
   }
 
-  Future<void> markVoiceCloneReady() async {
+  Future<void> applyVoiceCloneResult({
+    required String voiceSampleUrl,
+    required String voiceCloneId,
+    String? voicePreviewUrl,
+  }) async {
     final profile = _currentProfile;
     if (profile == null) return;
-    if (profile.voiceCloneReady) {
-      showAppToast(AppConstant.voiceAlreadySaved);
-      return;
-    }
 
-    unawaited(
-      LocalPrefs.saveUserProfile(profile.copyWith(voiceCloneReady: true)),
+    final next = profile.copyWith(
+      voiceCloneReady: true,
+      voiceSampleUrl: voiceSampleUrl,
+      voiceCloneId: voiceCloneId,
+      voicePreviewUrl: voicePreviewUrl,
     );
+    unawaited(LocalPrefs.saveUserProfile(next));
     try {
       await _users.updateUserProfile(
         uid: profile.uid,
         voiceCloneReady: true,
+        voiceSampleUrl: voiceSampleUrl,
+        voicePreviewUrl: voicePreviewUrl,
       );
+      // Force profile stream consumers to pick up clone fields.
+      ref.invalidate(currentUserProfileProvider);
       showAppToast(AppConstant.voiceSaved);
     } catch (_) {
       showAppToast(AppConstant.somethingWrong, isError: true);

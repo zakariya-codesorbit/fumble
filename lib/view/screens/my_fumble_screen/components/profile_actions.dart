@@ -31,31 +31,29 @@ abstract final class ProfileActions {
     showAppToast(AppConstant.aiImageComingSoon);
   }
 
-  /// Mic permission + mark voice sample ready (FalAI upload comes later).
-  static Future<bool> recordVoiceSample({
-    required BuildContext context,
-    required WidgetRef ref,
-  }) async {
-    var status = await Permission.microphone.status;
-    if (!status.isGranted) {
-      status = await Permission.microphone.request();
-    }
-    if (!status.isGranted) {
-      if (status.isPermanentlyDenied && context.mounted) {
-        await SettingActions.showConfirmSheet(
-          context: context,
-          title: AppConstant.micPermissionTitle,
-          description: AppConstant.micPermissionSettings,
-          primaryCta: AppConstant.openSettings,
-          destructive: false,
-          onPrimaryTap: openAppSettings,
-        );
-      }
-      return false;
-    }
+  /// Opens Settings when mic access is permanently denied.
+  static Future<void> showMicPermissionSettings(BuildContext context) async {
+    await SettingActions.showConfirmSheet(
+      context: context,
+      title: AppConstant.micPermissionTitle,
+      description: AppConstant.micPermissionSettings,
+      primaryCta: AppConstant.openSettings,
+      destructive: false,
+      onPrimaryTap: openAppSettings,
+    );
+  }
 
-    await ref.read(profileNotifierProvider.notifier).markVoiceCloneReady();
-    return true;
+  static Future<void> applyVoiceCloneResult({
+    required WidgetRef ref,
+    required String voiceSampleUrl,
+    required String voiceCloneId,
+    String? voicePreviewUrl,
+  }) {
+    return ref.read(profileNotifierProvider.notifier).applyVoiceCloneResult(
+          voiceSampleUrl: voiceSampleUrl,
+          voiceCloneId: voiceCloneId,
+          voicePreviewUrl: voicePreviewUrl,
+        );
   }
 
   static Future<void> call(String? phone) async {

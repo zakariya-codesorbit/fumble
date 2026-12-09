@@ -1,9 +1,16 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
+
 import 'package:fumble/core/navigation/app_nav_index.dart';
 import 'package:fumble/core/navigation/navigator_keys.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/user_profile.dart';
+import 'package:fumble/services/speech/voice_template_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
@@ -19,6 +26,7 @@ import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/app_error_state.dart';
 import 'package:fumble/view/widgets/feedback/app_loader.dart';
+import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
 import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 
@@ -86,12 +94,21 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
   late String _phoneCountryCode;
   late String _whatsAppDialCode;
   late String _whatsAppCountryCode;
-  var _recordingVoice = false;
+  var _voicePhase = VoiceTemplatePhase.idle;
+  var _voiceElapsed = 0;
+  var _savingVoice = false;
+  File? _reviewFile;
+  Timer? _voiceTimer;
+  late final VoiceTemplateService _voiceService;
 
   @override
   void initState() {
     super.initState();
+    _voiceService = ref.read(voiceTemplateServiceProvider);
     _bindControllers(widget.profile);
+    if (widget.profile.voiceCloneReady) {
+      _voicePhase = VoiceTemplatePhase.ready;
+    }
   }
 
   @override
@@ -102,6 +119,11 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     }
     if (oldWidget.profile.whatsApp != widget.profile.whatsApp) {
       _syncWhatsAppFromProfile(widget.profile);
+    }
+    if (!oldWidget.profile.voiceCloneReady &&
+        widget.profile.voiceCloneReady &&
+        _voicePhase == VoiceTemplatePhase.idle) {
+      _voicePhase = VoiceTemplatePhase.ready;
     }
   }
 
@@ -117,6 +139,9 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
   @override
   void dispose() {
     routeObserver.unsubscribe(this);
+    _voiceTimer?.cancel();
+    unawaited(_voiceService.cancelRecording());
+    unawaited(_voiceService.stopPlayback());
     _name.dispose();
     _bio.dispose();
     _phone.dispose();
@@ -230,19 +255,129 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     setState(() {});
   }
 
-  Future<void> _onRecordVoice() async {
-    if (_recordingVoice) return;
-    setState(() => _recordingVoice = true);
-    // UI capture step — FalAI upload/clone will plug in here later.
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+  Future<void> _startVoiceRecording() async {
+    if (_savingVoice) return;
+    try {
+      await _voiceService.stopPlayback();
+      await _voiceService.startRecording();
+      if (!mounted) return;
+      setState(() {
+        _voicePhase = VoiceTemplatePhase.recording;
+        _voiceElapsed = 0;
+        _reviewFile = null;
+        _savingVoice = false;
+      });
+      _voiceTimer?.cancel();
+      _voiceTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+        if (!mounted || _voicePhase != VoiceTemplatePhase.recording) {
+          timer.cancel();
+          return;
+        }
+        final next = _voiceElapsed + 1;
+        setState(() => _voiceElapsed = next);
+        if (next >= VoiceTemplateService.maxSeconds) {
+          timer.cancel();
+          await _stopVoiceRecording();
+        }
+      });
+    } on VoiceTemplateException catch (e) {
+      if (!mounted) return;
+      final permanentlyDenied =
+          await Permission.microphone.isPermanentlyDenied;
+      if (permanentlyDenied && mounted) {
+        await ProfileActions.showMicPermissionSettings(context);
+      } else {
+        showAppToast(e.message, isError: true);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      showAppToast(AppConstant.voiceRecordFailed, isError: true);
+    }
+  }
+
+  Future<void> _stopVoiceRecording() async {
+    _voiceTimer?.cancel();
+    try {
+      final file = await _voiceService.stopRecording();
+      if (!mounted) return;
+      // Let VoiceAudioPlayer load once — avoid double setFilePath races.
+      setState(() {
+        _reviewFile = file;
+        _voicePhase = VoiceTemplatePhase.review;
+      });
+    } on VoiceTemplateException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _voicePhase = widget.profile.voiceCloneReady
+            ? VoiceTemplatePhase.ready
+            : VoiceTemplatePhase.idle;
+        _reviewFile = null;
+      });
+      showAppToast(e.message, isError: true);
+    } catch (e, st) {
+      debugPrint('[Voice] stop capture failed: $e\n$st');
+      if (!mounted) return;
+      setState(() {
+        _voicePhase = widget.profile.voiceCloneReady
+            ? VoiceTemplatePhase.ready
+            : VoiceTemplatePhase.idle;
+        _reviewFile = null;
+      });
+      showAppToast(AppConstant.voiceRecordFailed, isError: true);
+    }
+  }
+
+  Future<void> _saveVoiceRecording() async {
+    final file = _reviewFile;
+    if (file == null || _savingVoice) return;
+
+    setState(() => _savingVoice = true);
+    try {
+      await _voiceService.stopPlayback();
+      showAppToast(AppConstant.voiceUploading);
+      final sampleUrl = await _voiceService.uploadSample(file);
+      if (!mounted) return;
+      showAppToast(AppConstant.voiceCloning);
+      final clone = await _voiceService.cloneUploadedSample(
+        voiceSampleUrl: sampleUrl,
+      );
+      if (!mounted) return;
+      await ProfileActions.applyVoiceCloneResult(
+        ref: ref,
+        voiceSampleUrl: clone.voiceSampleUrl ?? sampleUrl,
+        voiceCloneId: clone.voiceCloneId,
+        voicePreviewUrl: clone.voicePreviewUrl,
+      );
+      if (!mounted) return;
+      setState(() {
+        _savingVoice = false;
+        _voicePhase = VoiceTemplatePhase.ready;
+        _reviewFile = null;
+      });
+    } on VoiceTemplateException catch (e) {
+      if (!mounted) return;
+      setState(() => _savingVoice = false);
+      showAppToast(
+        e.message.isNotEmpty ? e.message : AppConstant.voiceSaveFailed,
+        isError: true,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _savingVoice = false);
+      showAppToast(AppConstant.voiceSaveFailed, isError: true);
+    }
+  }
+
+  Future<void> _onReRecordVoice() async {
+    if (_savingVoice) return;
+    await _voiceService.stopPlayback();
     if (!mounted) return;
-    final ok = await ProfileActions.recordVoiceSample(
-      context: context,
-      ref: ref,
-    );
-    if (!mounted) return;
-    setState(() => _recordingVoice = false);
-    if (!ok) return;
+    setState(() {
+      _reviewFile = null;
+      _voiceElapsed = 0;
+      _voicePhase = VoiceTemplatePhase.idle;
+    });
+    await _startVoiceRecording();
   }
 
   @override
@@ -324,9 +459,19 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
             16.height,
             MyFumbleVoiceCard(
               firstName: firstName,
-              voiceCloneReady: profile.voiceCloneReady,
-              isRecording: _recordingVoice,
-              onRecordTap: _recordingVoice ? null : _onRecordVoice,
+              phase: profile.voiceCloneReady &&
+                      _voicePhase == VoiceTemplatePhase.idle
+                  ? VoiceTemplatePhase.ready
+                  : _voicePhase,
+              elapsedSeconds: _voiceElapsed,
+              service: _voiceService,
+              reviewFile: _reviewFile,
+              previewUrl: profile.voicePreviewUrl ?? profile.voiceSampleUrl,
+              isSaving: _savingVoice,
+              onRecordTap: _startVoiceRecording,
+              onStopTap: _stopVoiceRecording,
+              onSaveTap: _saveVoiceRecording,
+              onReRecordTap: _onReRecordVoice,
             ),
             20.height,
             MyFumbleEditCard(

@@ -96,7 +96,15 @@ service cloud.firestore {
       allow update: if isOwner(userId)
         && request.resource.data.email == resource.data.email
         && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['email', 'fumbleCode', 'createdAt', 'aiCoins']);
+            .hasAny([
+              'email',
+              'fumbleCode',
+              'createdAt',
+              'aiCoins',
+              'voiceCloneId',
+              'voiceCloneModelId',
+              'voiceCloneStatus',
+            ]);
 
       allow delete: if isOwner(userId);
 
