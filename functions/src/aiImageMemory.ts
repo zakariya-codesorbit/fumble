@@ -10,7 +10,7 @@ const bucket = () => admin.storage().bucket();
 export const falKey = defineSecret("FAL_KEY");
 
 /** Backend-controlled cost (never trust the client). */
-export const IMAGE_GENERATION_TOKEN_COST = 10;
+export const IMAGE_GENERATION_TOKEN_COST = 1;
 
 /** Fal FLUX.1 Kontext [max] multi — dual headshot refs + stronger identity adherence. */
 const FAL_MODEL_ID = "fal-ai/flux-pro/kontext/max/multi";
@@ -67,8 +67,11 @@ function formatEncounterMeta(data: FirebaseFirestore.DocumentData): string {
 }
 
 /**
- * Detailed Fumble AI Image prompt: dual identity lock + memory scene.
- * Person A/B headshots are passed separately as image_urls (Image 1 / Image 2).
+ * Dual-identity shared-memory photograph.
+ * Image 1 / Image 2 are passed separately as image_urls (order unchanged).
+ *
+ * Priority: identity → memory reconstruction → interaction → environment →
+ * photorealism → optional creative hint (never overrides identity or memory).
  */
 function buildImagePrompt(input: {
   memory: string;
@@ -82,25 +85,56 @@ function buildImagePrompt(input: {
   const hint = (input.extraHint ?? "").trim();
   const personA = input.ownerName.trim() || "Person A";
   const personB = input.peerName.trim() || "Person B";
+
   return [
-    "Create one photorealistic cinematic photograph of two real people meeting in the same scene.",
-    `Use image 1 ONLY as the identity reference for ${personA}.`,
-    `Use image 2 ONLY as the identity reference for ${personB}.`,
-    `Both ${personA} and ${personB} must appear clearly in frame and remain equally recognizable.`,
-    "CRITICAL identity lock for BOTH people: copy face shape, eyes, nose, mouth, skin tone, age, hairline, hairstyle, and facial hair EXACTLY from each reference photo.",
+    // Goal
+    "Create one single photorealistic photograph that reconstructs a real shared memory of two people together — not a generic AI portrait of two strangers meeting.",
+    "The result must feel like a genuine photograph of their actual moment: both people look like they were photographed together in the same place at the same time.",
+
+    // Priority
+    "Priority order (never reverse): (1) preserve both identities exactly, (2) reconstruct the actual event from the encounter memory, (3) show the correct physical interaction and body language from that memory, (4) recreate the appropriate environment, (5) produce a natural photorealistic photograph, (6) apply optional creative direction only when compatible with all of the above.",
+    "Identity accuracy and memory accuracy matter more than cinematic creativity.",
+
+    // Identity — Image 1 / Image 2
+    `Image 1 is the identity reference ONLY for ${personA}. Never borrow facial features from Image 2 for ${personA}.`,
+    `Image 2 is the identity reference ONLY for ${personB}. Never borrow facial features from Image 1 for ${personB}.`,
+    `Both ${personA} and ${personB} must appear clearly in frame, with faces fully visible and equally recognizable.`,
+    "CRITICAL identity lock for BOTH people — preserve from each reference photo: face shape, facial proportions, eyes, eyebrows, nose, lips, ears, skin tone, age, hairline, hairstyle, hair color, and facial hair EXACTLY.",
     "If a reference person is clean-shaven, they MUST stay clean-shaven — do not add a beard, stubble, goatee, or mustache.",
-    "If a reference person has facial hair, keep that exact facial hair; do not remove or restyle it.",
-    "Do not invent new faces, swap identities, blend faces, or replace either person with a celebrity lookalike or stranger.",
-    "Clothing may suit the party/meeting scene, but must not change identity, face, or facial hair.",
-    "Give equal identity fidelity to image 1 and image 2 — never favor one person over the other.",
-    "Use the memory only for scene, setting, action, and mood — never to change who they are.",
-    `Encounter memory to depict: ${memory}`,
-    meta ? `Encounter context: ${meta}.` : "",
-    hint
-      ? `Additional creative direction from the user (must not override identity or facial hair): ${hint}`
+    "If a reference person has facial hair, keep that exact facial hair; do not remove, trim, or restyle it.",
+    "Do not blend, swap, or merge identities. Do not create hybrid faces. Do not replace either person with a similar-looking stranger or celebrity lookalike.",
+    "Do not beautify, smooth, or modify facial features. Give Image 1 and Image 2 equal identity importance — never favor one person.",
+    "Clothing may change to suit the reconstructed occasion and environment, but facial identity must not change.",
+
+    // Memory as source of truth
+    "The written encounter memory is the source of truth for the scene — not optional creative inspiration. Interpret it and reconstruct it visually.",
+    "Before composing the image, identify from the memory: (1) main event, (2) physical location, (3) main activity, (4) interaction between both people, (5) emotional atmosphere, (6) secondary environmental details, (7) a natural camera composition that fits that moment.",
+    "Translate those details into one coherent realistic photograph. Action, poses, gestures, and expressions MUST come from the actual memory.",
+    "Do NOT default to a generic composition such as always standing side by side, always shaking hands, always looking at the camera, or always posing for a professional portrait — unless the memory explicitly describes that action.",
+    "Abstract topics mentioned in conversation (e.g. work, products, plans) must appear only as natural conversational body language and eye contact — never as floating charts, dashboards, text, graphics, or props that visualize the topic.",
+    "Storytelling asides or things they did not do are contextual color only — do not make those the main action of the photograph.",
+    "If the memory is short or incomplete, use a plausible setting and natural togetherness that fit what was written. Do not invent a specific city, exact venue name, particular conversation, unmentioned activity, specific clothing, or an exact time/date that the user did not provide. Explicit user-provided details always override assumptions.",
+    memory
+      ? `Encounter memory to reconstruct (source of truth): ${memory}`
       : "",
-    "Natural lighting, authentic body language, candid documentary feel, no text overlays, no watermarks.",
-    `Final check: image 1 must still look exactly like ${personA}; image 2 must still look exactly like ${personB}, including facial hair presence/absence.`,
+    meta ? `Encounter context (supporting details only): ${meta}.` : "",
+
+    // Scene composition
+    "Both people must share the same physical environment with consistent lighting, shadows, perspective, and camera angle — never look like two separately generated portraits pasted together.",
+    "Use realistic body proportions and anatomy (including hands). Positions and gestures must match the described interaction; facial expressions must match the mood of the memory.",
+    "Background details should support the story without distracting from the people. Both subjects should look naturally photographed together.",
+
+    // Optional hint
+    hint
+      ? `Additional creative direction from the user (must not override identity, must not contradict or replace the encounter memory, must not introduce an unrelated event or change the main activity): ${hint}`
+      : "",
+
+    // Photographic quality
+    "Photorealistic rendering with natural skin texture, realistic facial detail, authentic expressions, correct anatomy and hands, natural lighting, realistic environmental depth, professional photographic composition, cinematic but believable color grading, and a candid documentary photography style.",
+    "Avoid cartoon or illustration styles, plastic-looking skin, excessive beauty filters, distorted faces, incorrect hands or fingers, unrealistic proportions, collages, split-screen layouts, text overlays, watermarks, and unnecessary visual effects.",
+
+    // Final check
+    `Final check: Image 1 must still look exactly like ${personA}; Image 2 must still look exactly like ${personB}, including facial hair presence or absence. The photograph must visually tell the story of the encounter memory.`,
   ]
     .filter(Boolean)
     .join(" ");

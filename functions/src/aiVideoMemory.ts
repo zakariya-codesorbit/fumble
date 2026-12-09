@@ -7,7 +7,7 @@ const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
 
 /** Backend-controlled cost (never trust the client). Video is more expensive. */
-export const VIDEO_GENERATION_TOKEN_COST = 25;
+export const VIDEO_GENERATION_TOKEN_COST = 2;
 
 /**
  * Fal Kling O3 Pro Reference-to-Video.
@@ -21,11 +21,10 @@ const VIDEO_DURATION_SECONDS = "8";
 const VIDEO_ASPECT_RATIO = "16:9";
 
 /**
- * Exact approved hidden prompt (V1 Private Beta).
- * Appended to the recorded memory — do not rewrite, shorten, or alter.
+ * Kling O3 Pro rejects prompts longer than this (Fal 422 string_too_long).
+ * Keep the assembled prompt under this limit, including memory + meta.
  */
-const HIDDEN_VIDEO_PROMPT =
-  "Nice cinematic cuts. Make sure dialogue is clear and correct in diction if spoken. Create a natural, engaging visual recreation of the recorded memory. Subjects should interact authentically, with realistic expressions, gestures, and conversational behavior appropriate to the encounter. Avoid invented or unintelligible dialogue. Let the story unfold naturally through their interactions, supported by appropriate ambient sound and music.";
+const FAL_VIDEO_PROMPT_MAX_CHARS = 2500;
 
 type GenerationStatus =
   | "pending"
@@ -76,8 +75,11 @@ function formatEncounterMeta(data: FirebaseFirestore.DocumentData): string {
 }
 
 /**
- * Build Fal prompt: recorded memory + exact hidden instructions.
- * Kling element tags are technical model wiring only (not creative rewrite).
+ * Compact Kling O3 Pro video prompt (must stay ≤ 2500 chars with memory).
+ * Same rules as the long V2 brief — denser wording for the Fal limit.
+ *
+ * @Element1 / @Element2 map to Fal `elements` (owner / peer) — order unchanged.
+ * start_image_url is the locked AI image (first-frame continuity).
  */
 function buildVideoPrompt(input: {
   memory: string;
@@ -85,18 +87,39 @@ function buildVideoPrompt(input: {
   ownerName: string;
   peerName: string;
 }): string {
-  const memory = input.memory.trim();
-  const meta = input.meta.trim();
   const personA = input.ownerName.trim() || "Person A";
   const personB = input.peerName.trim() || "Person B";
-  const memoryAndHidden = `${memory}. ${HIDDEN_VIDEO_PROMPT}`;
-  const metaPart = meta ? ` Encounter context: ${meta}.` : "";
-  return [
-    `Animate the start image into a short cinematic scene.`,
-    `@Element1 is ${personA}. @Element2 is ${personB}.`,
-    `Keep both faces consistent with their element reference photos and with the start image.`,
-    memoryAndHidden + metaPart,
+  const meta = input.meta.trim();
+
+  const prefix = [
+    "Generate one 8s photorealistic video that continues the locked AI Memory Image as the exact first frame — not a new scene.",
+    `@Element1 is exclusively ${personA}. @Element2 is exclusively ${personB}. Keep both faces consistent with their element refs and the start image for the whole clip. No identity swap, blend, morph, or drift.`,
+    "Preserve start-image location, environment, background, clothing, poses, lighting, camera, and composition. Do not change location, event, or suddenly reposition anyone.",
+    "Memory is the source of truth for action. Animate only what fits the memory and start frame — no forced generic handshake/hug/walk/pose. Abstract talk topics = body language only (no charts/text/props). Asides about things they skipped are background color, not the main action.",
+    "8s = one continuous moment from the start frame. Finish in-progress actions; do not restart finished ones (e.g. completed handshake → conversation). Gradual motion; no hard cuts, location jumps, or scene resets.",
+    "Natural motion: blink, breathe, eye contact, gestures, correct hands/anatomy; spontaneous, not choreographed. Interact with each other, not the camera, unless the memory says so. Subtle camera only; stable lighting/shadows; candid documentary feel.",
+    "Audio: ambient + soft music under the scene; never invent dialogue/quotes/names. If speech is unreliable, use ambience. No robotic/unintelligible voices or SFX spam.",
+    "Priority: identity → memory accuracy → natural motion → cinematic polish.",
   ].join(" ");
+
+  const suffix = ` Final: @Element1 looks like ${personA}; @Element2 looks like ${personB}; video continues the start image and tells the memory.`;
+
+  const metaPart = meta ? ` Context: ${meta}.` : "";
+  const fixedLen = prefix.length + metaPart.length + suffix.length;
+  const memoryBudget = Math.max(
+    80,
+    FAL_VIDEO_PROMPT_MAX_CHARS - fixedLen - " Memory: ".length
+  );
+  let memory = input.memory.trim();
+  if (memory.length > memoryBudget) {
+    memory = `${memory.slice(0, Math.max(0, memoryBudget - 1))}…`;
+  }
+  const memoryPart = memory ? ` Memory: ${memory}` : "";
+
+  const prompt = `${prefix}${memoryPart}${metaPart}${suffix}`;
+  return prompt.length <= FAL_VIDEO_PROMPT_MAX_CHARS
+    ? prompt
+    : prompt.slice(0, FAL_VIDEO_PROMPT_MAX_CHARS);
 }
 
 async function assertConnectionAccess(
@@ -171,6 +194,16 @@ async function callFalVideoGenerate(params: {
         "AI video generation is temporarily unavailable. Our video provider has no credit left — please try again later."
       );
     }
+    if (
+      submitRes.status === 422 ||
+      lower.includes("string_too_long") ||
+      lower.includes("at most 2500")
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Video prompt was rejected by the provider. Please try again."
+      );
+    }
     throw new HttpsError(
       "internal",
       "Video generation failed. Please try again."
@@ -232,6 +265,17 @@ async function callFalVideoGenerate(params: {
   if (!resultRes.ok) {
     const body = await resultRes.text().catch(() => "");
     console.error("Fal.ai video result error", resultRes.status, body.slice(0, 500));
+    const lower = body.toLowerCase();
+    if (
+      resultRes.status === 422 ||
+      lower.includes("string_too_long") ||
+      lower.includes("at most 2500")
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Video prompt was rejected by the provider. Please try again."
+      );
+    }
     throw new HttpsError(
       "internal",
       "Video generation failed. Please try again."

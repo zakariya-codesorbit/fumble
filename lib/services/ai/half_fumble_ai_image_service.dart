@@ -16,7 +16,8 @@ class HalfFumbleAiImageService {
 
   Future<AiImageGenerationResult> generate({
     required String halfFumbleId,
-    /// Base44: `self` (include yourself) or `scene` (location only).
+    /// Composition: `self` (person-focused) or `scene` (environment-focused).
+    /// Sent to the backend prompt builder. Not the server `lock` mode.
     String mode = 'self',
   }) async {
     debugPrint(
