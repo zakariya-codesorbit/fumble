@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:fumble/core/theme/colors.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/notifiers/auth_notifier.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
@@ -37,6 +38,7 @@ class SettingNotifier extends Notifier<SettingState> {
   }
 
   Future<void> deleteAccount(BuildContext context) async {
+    if (!await NetworkGuard.ensureOnline()) return;
     final password = await showAppBottomSheet<String>(
       context: context,
       title: AppConstant.deleteAccount,
@@ -47,6 +49,7 @@ class SettingNotifier extends Notifier<SettingState> {
     await unfocusKeyboard();
     // Let the confirm sheet finish dismissing so the auth loader can present.
     await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (!await NetworkGuard.ensureOnline()) return;
     showLoadingDialog(message: AppConstant.loading);
     try {
       await ref.read(authNotifierProvider.notifier).deleteAccount(

@@ -11,6 +11,7 @@ import 'package:fumble/data/repositories/half_fumble_repository.dart';
 import 'package:fumble/services/ai/ai_image_memory_service.dart';
 import 'package:fumble/services/half_fumble/half_fumble_invite_share.dart';
 import 'package:fumble/services/location/fumble_location_service.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
@@ -172,6 +173,7 @@ class _HalfFumbleDetailScreenState
 
   Future<void> _onSave(HalfFumble half) async {
     if (_saving) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     final uid = ref.read(authServiceProvider).currentUser?.uid;
     if (uid == null) return;
     setState(() => _saving = true);
@@ -202,6 +204,7 @@ class _HalfFumbleDetailScreenState
 
   Future<void> _sendInvite(HalfFumble half) async {
     if (_sendingInvite || !half.status.canResend) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (profile == null) return;
     setState(() => _sendingInvite = true);
@@ -230,6 +233,7 @@ class _HalfFumbleDetailScreenState
 
   Future<void> _generateAiImage(HalfFumble half) async {
     if (_generatingImage || _saving) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     final memory = _note.text.trim();
     if (memory.length < 8) {
       showAppToast(AppConstant.aiImageGenerateNeedMemory, isError: true);

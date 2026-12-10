@@ -7,6 +7,7 @@ import 'package:fumble/data/models/half_fumble.dart';
 import 'package:fumble/data/repositories/half_fumble_repository.dart';
 import 'package:fumble/services/half_fumble/half_fumble_invite_share.dart';
 import 'package:fumble/services/location/fumble_location_service.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
@@ -193,6 +194,7 @@ class _AddSomeoneScreenState extends ConsumerState<AddSomeoneScreen> {
   Future<void> _submit() async {
     if (_saving) return;
     if (!_validateBeforeSubmit()) return;
+    if (!await NetworkGuard.ensureOnline()) return;
 
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (profile == null) {

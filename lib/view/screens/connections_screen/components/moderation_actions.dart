@@ -6,7 +6,7 @@ import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/connection.dart';
 import 'package:fumble/data/models/user_report.dart';
 import 'package:fumble/data/repositories/moderation_repository.dart';
-import 'package:fumble/services/network/connection_manager.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
@@ -47,10 +47,7 @@ abstract final class ModerationActions {
     required Connection connection,
     bool popDetailOnSuccess = false,
   }) async {
-    if (!ConnectionManager().isConnected) {
-      showAppToast(AppConstant.blockUserFailed, isError: true);
-      return;
-    }
+    if (!await NetworkGuard.ensureOnline()) return;
     try {
       await ref.read(moderationRepositoryProvider).blockUser(
             peerUid: connection.peerUid,
@@ -120,6 +117,7 @@ class _ReportSheetBodyState extends ConsumerState<_ReportSheetBody> {
       return;
     }
     if (_submitting) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     setState(() => _submitting = true);
     try {
       final note = widget.connection.note?.trim();

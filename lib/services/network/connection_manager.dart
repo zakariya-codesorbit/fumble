@@ -22,13 +22,24 @@ class ConnectionManager {
 
   void initialize() {
     void applyConnectivity(List<ConnectivityResult> results) {
-      final hasNetwork = results.isNotEmpty &&
-          results.any((result) => result != ConnectivityResult.none);
-      _updateConnectionState(hasNetwork);
+      _updateConnectionState(_hasNetwork(results));
     }
 
     _initialCheck = _connectivity.checkConnectivity().then(applyConnectivity);
     _connectivity.onConnectivityChanged.listen(applyConnectivity);
+  }
+
+  /// Fresh connectivity read (use before AI / Firebase button actions).
+  Future<bool> refresh() async {
+    final results = await _connectivity.checkConnectivity();
+    final online = _hasNetwork(results);
+    _updateConnectionState(online);
+    return online;
+  }
+
+  static bool _hasNetwork(List<ConnectivityResult> results) {
+    return results.isNotEmpty &&
+        results.any((result) => result != ConnectivityResult.none);
   }
 
   void _updateConnectionState(bool hasConnection) {

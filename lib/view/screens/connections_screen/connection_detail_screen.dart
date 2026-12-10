@@ -10,6 +10,7 @@ import 'package:fumble/data/models/connection.dart';
 import 'package:fumble/services/ai/ai_image_memory_service.dart';
 import 'package:fumble/services/ai/ai_video_memory_service.dart';
 import 'package:fumble/services/network/connection_manager.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
@@ -235,6 +236,7 @@ class _ConnectionDetailScreenState
 
   Future<void> _generateAiVideo(Connection connection) async {
     if (_generatingVideo || _generatingImage || _lockingImage) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     final memory = _note.text.trim();
     if (memory.length < 8) {
       showAppToast(AppConstant.aiVideoGenerateNeedMemory, isError: true);
@@ -297,6 +299,7 @@ class _ConnectionDetailScreenState
 
   Future<void> _generateAiImage(Connection connection) async {
     if (_generatingImage || _lockingImage) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     final memory = _note.text.trim();
     if (memory.length < 8) {
       showAppToast(AppConstant.aiImageGenerateNeedMemory, isError: true);

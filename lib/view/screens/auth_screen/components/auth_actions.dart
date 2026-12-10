@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:fumble/core/navigation/app_routes.dart';
 import 'package:fumble/core/navigation/router_navigator.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/focus_utils.dart';
 
@@ -23,6 +24,7 @@ abstract final class AuthActions {
   }) async {
     await unfocusKeyboard();
     if (!(formKey.currentState?.validate() ?? false)) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     await ref.read(authNotifierProvider.notifier).login(
           email: email,
           password: password,
@@ -40,6 +42,7 @@ abstract final class AuthActions {
     await unfocusKeyboard();
     if (!(formKey.currentState?.validate() ?? false)) return;
     await unfocusKeyboard();
+    if (!await NetworkGuard.ensureOnline()) return;
     await ref.read(authNotifierProvider.notifier).signUp(
           name: name,
           email: email,
@@ -54,6 +57,7 @@ abstract final class AuthActions {
   }) async {
     await unfocusKeyboard();
     if (!(formKey.currentState?.validate() ?? false)) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     await ref.read(authNotifierProvider.notifier).sendPasswordReset(
           email: email,
         );

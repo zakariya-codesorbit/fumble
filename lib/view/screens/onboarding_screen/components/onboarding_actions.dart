@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:fumble/services/location/location_country_service.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 
@@ -27,16 +28,18 @@ abstract final class OnboardingActions {
         .showPhotoSheet(context);
   }
 
-  static Future<void> savePhotoAndContinue(WidgetRef ref) {
-    return ref.read(onboardingNotifierProvider.notifier).savePhotoAndContinue();
+  static Future<void> savePhotoAndContinue(WidgetRef ref) async {
+    if (!await NetworkGuard.ensureOnline()) return;
+    await ref.read(onboardingNotifierProvider.notifier).savePhotoAndContinue();
   }
 
   static Future<void> savePhoneAndContinue({
     required WidgetRef ref,
     required GlobalKey<FormState> formKey,
     required String phone,
-  }) {
-    return ref.read(onboardingNotifierProvider.notifier).savePhoneAndContinue(
+  }) async {
+    if (!await NetworkGuard.ensureOnline()) return;
+    await ref.read(onboardingNotifierProvider.notifier).savePhoneAndContinue(
           formKey: formKey,
           phone: phone,
         );

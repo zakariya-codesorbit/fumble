@@ -7,6 +7,7 @@ import 'package:fumble/data/db/local_prefs.dart';
 import 'package:fumble/data/models/user_profile.dart';
 import 'package:fumble/services/fumble/fumble_qr.dart';
 import 'package:fumble/services/location/fumble_location_service.dart';
+import 'package:fumble/services/network/connection_manager.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 
 abstract final class FumbleActions {
@@ -40,6 +41,8 @@ abstract final class FumbleActions {
       context,
       promptIfDenied: promptIfDenied,
     );
+    // Background publish — skip quietly when offline.
+    if (!ConnectionManager().isConnected) return;
     try {
       await ref
           .read(fumbleCodeRepositoryProvider)

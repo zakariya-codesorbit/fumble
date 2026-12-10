@@ -10,6 +10,7 @@ import 'package:fumble/core/navigation/app_nav_index.dart';
 import 'package:fumble/core/navigation/navigator_keys.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/user_profile.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/speech/voice_template_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
@@ -238,6 +239,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
   }
 
   Future<void> _save() async {
+    if (!await NetworkGuard.ensureOnline()) return;
     final profile = widget.profile;
     final ok = await ProfileActions.save(
       ref: ref,
@@ -330,6 +332,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
   Future<void> _saveVoiceRecording() async {
     final file = _reviewFile;
     if (file == null || _savingVoice) return;
+    if (!await NetworkGuard.ensureOnline()) return;
 
     setState(() => _savingVoice = true);
     try {

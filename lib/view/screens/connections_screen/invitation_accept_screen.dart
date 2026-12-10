@@ -8,6 +8,7 @@ import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/half_fumble.dart';
 import 'package:fumble/data/models/public_fumble_profile.dart';
 import 'package:fumble/data/repositories/half_fumble_repository.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
@@ -155,6 +156,7 @@ class _InvitationAcceptScreenState
       return;
     }
     if (_busy) return;
+    if (!await NetworkGuard.ensureOnline()) return;
 
     final inviterUid = _invitation?.inviterUserId;
     if (inviterUid != null && inviterUid.isNotEmpty) {
@@ -212,6 +214,7 @@ class _InvitationAcceptScreenState
       return;
     }
     if (_busy) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     setState(() => _busy = true);
     showLoadingDialog(message: AppConstant.loading);
     try {

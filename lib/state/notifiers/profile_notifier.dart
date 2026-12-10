@@ -11,6 +11,7 @@ import 'package:fumble/data/db/local_prefs.dart';
 import 'package:fumble/data/models/user_profile.dart';
 import 'package:fumble/data/repositories/user_repository.dart';
 import 'package:fumble/services/fumble/fumble_qr.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/storage/profile_photo_service.dart';
 import 'package:fumble/state/providers/service_providers.dart';
 import 'package:fumble/utils/app_avatars.dart';
@@ -205,6 +206,7 @@ class ProfileNotifier extends Notifier<ProfileEditState> {
       return;
     }
     if (state.isSaving) return;
+    if (!await NetworkGuard.ensureOnline()) return;
 
     unfocusKeyboard();
     state = state.copyWith(isSaving: true);
@@ -311,6 +313,7 @@ class ProfileNotifier extends Notifier<ProfileEditState> {
       return;
     }
     if (profile.gender == next) return;
+    if (!await NetworkGuard.ensureOnline()) return;
 
     unawaited(LocalPrefs.saveUserProfile(profile.copyWith(gender: next)));
     try {

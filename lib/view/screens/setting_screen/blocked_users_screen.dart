@@ -5,6 +5,7 @@ import 'package:shimmer/shimmer.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/user_block.dart';
 import 'package:fumble/data/repositories/moderation_repository.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
@@ -55,6 +56,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
   }
 
   Future<void> _unblock(UserBlock block) async {
+    if (!await NetworkGuard.ensureOnline()) return;
     try {
       await ref.read(moderationRepositoryProvider).unblockUser(block.blockedUid);
       showAppToast(AppConstant.userUnblocked);

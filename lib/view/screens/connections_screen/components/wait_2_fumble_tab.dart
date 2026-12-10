@@ -13,6 +13,7 @@ import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/wait2_creation.dart';
 import 'package:fumble/data/models/wait2_preset.dart';
 import 'package:fumble/services/ai/wait_2_ai_image_service.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/storage/wait2_media_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
@@ -146,6 +147,7 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
 
   Future<void> _onGenerate() async {
     if (_generating || _uploading) return;
+    if (!await NetworkGuard.ensureOnline()) return;
     final prompt = _prompt.text.trim();
     if (prompt.length < 8) {
       showAppToast(AppConstant.wait2NeedPrompt, isError: true);
