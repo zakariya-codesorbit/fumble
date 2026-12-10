@@ -7,23 +7,29 @@ import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 
-/// Outlined gold "Record Memory" control on the fumble preview.
+/// Shared Record Memory control on the fumble preview (same listen states as
+/// connection / Wait 2 mic: idle → starting → listening/stop).
 class FumblePreviewRecordMemory extends StatelessWidget {
   const FumblePreviewRecordMemory({
     super.key,
     this.onTap,
     this.isListening = false,
+    this.isStarting = false,
   });
 
   final VoidCallback? onTap;
   final bool isListening;
+  final bool isStarting;
 
   @override
   Widget build(BuildContext context) {
-    final label = isListening
-        ? AppConstant.listeningMemory
+    final active = isListening || isStarting;
+    final label = active
+        ? AppConstant.readingItMemory
         : AppConstant.recordMemory;
-    final accent = isListening ? AppColors.error : AppColors.primary;
+    final fill = isListening ? AppColors.primaryMuted : AppColors.surface;
+    final accent = active ? AppColors.primaryMuted : AppColors.primary;
+    final labelColor = isListening ? AppColors.background : accent;
 
     return Material(
       color: AppColors.clear,
@@ -31,29 +37,40 @@ class FumblePreviewRecordMemory extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           width: double.infinity,
           height: 52,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: fill,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: accent,
-              width: isListening ? 1.4 : 1.2,
+              width: active ? 1.4 : 1.2,
             ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                isListening ? Icons.mic_rounded : AppIcons.mic,
-                size: 22,
-                color: accent,
-              ),
+              if (isStarting)
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primaryMuted,
+                  ),
+                )
+              else
+                Icon(
+                  isListening ? Icons.stop_rounded : AppIcons.mic,
+                  size: 22,
+                  color: labelColor,
+                ),
               10.width,
               label.toText(
-                color: accent,
+                color: labelColor,
                 fontSize: 16,
                 fontWeight: AppStyle.w700,
               ),

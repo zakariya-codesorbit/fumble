@@ -50,9 +50,9 @@ exports.VIDEO_GENERATION_TOKEN_COST = 2;
  */
 const FAL_MODEL_ID = "kling/v4/reference-to-video";
 const FAL_QUEUE_BASE = `https://queue.fal.run/${FAL_MODEL_ID}`;
-/** Matches locked AI image landscape frame + reference sample style. */
+/** Portrait clip — matches Base44 Full Fumble AI Video Memory (9:16). */
 const VIDEO_DURATION_SECONDS = 8;
-const VIDEO_ASPECT_RATIO = "16:9";
+const VIDEO_ASPECT_RATIO = "9:16";
 /** Kling 4.0 allows much longer prompts; keep a practical cap. */
 const FAL_VIDEO_PROMPT_MAX_CHARS = 8000;
 function requireAuth(request) {
@@ -107,7 +107,8 @@ function buildVideoPrompt(input) {
         ? `Audio: @Element1 (${personA}) speaks using @Voice1, saying exactly: "${spoken}". Keep ambient sound under the dialogue. @Element2 does not speak. Lip-sync @Element1 to the line. No robotic/unintelligible voices or SFX spam.`
         : "Audio: ambient + soft music under the scene; never invent dialogue/quotes/names. If speech is unreliable, use ambience. No robotic/unintelligible voices or SFX spam.";
     const prefix = [
-        "Generate one 8s photorealistic video that continues the locked AI Memory Image as the exact first frame — not a new scene.",
+        "Generate one 8s photorealistic 9:16 vertical portrait video that continues the locked AI Memory Image as the exact first frame — not a new scene.",
+        "Keep the entire shot in a tall phone frame (portrait), never landscape. Compose motion for upright vertical viewing.",
         `@Element1 is exclusively ${personA}. @Element2 is exclusively ${personB}. Keep both faces consistent with their element refs and the start image for the whole clip. No identity swap, blend, morph, or drift.`,
         "Preserve start-image location, environment, background, clothing, poses, lighting, camera, and composition. Do not change location, event, or suddenly reposition anyone.",
         "Memory is the source of truth for action. Animate only what fits the memory and start frame — no forced generic handshake/hug/walk/pose. Abstract talk topics = body language only (no charts/text/props). Asides about things they skipped are background color, not the main action.",
@@ -116,7 +117,7 @@ function buildVideoPrompt(input) {
         audioRule,
         "Priority: identity → memory accuracy → natural motion → cinematic polish.",
     ].join(" ");
-    const suffix = ` Final: @Element1 looks like ${personA}; @Element2 looks like ${personB}; video continues the start image and tells the memory.`;
+    const suffix = ` Final: @Element1 looks like ${personA}; @Element2 looks like ${personB}; video continues the start image in 9:16 portrait and tells the memory.`;
     const metaPart = meta ? ` Context: ${meta}.` : "";
     const fixedLen = prefix.length + metaPart.length + suffix.length;
     const memoryBudget = Math.max(80, FAL_VIDEO_PROMPT_MAX_CHARS - fixedLen - " Memory: ".length);

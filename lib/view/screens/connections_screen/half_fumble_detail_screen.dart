@@ -60,6 +60,7 @@ class _HalfFumbleDetailScreenState
   var _editingLocation = false;
   DateTime? _editedMoment;
   var _listening = false;
+  var _voiceStarting = false;
   var _aiTab = ConnectionAiTab.record;
   var _memorySubject = ConnectionAiMemorySubject.includeYourself;
   var _generatingImage = false;
@@ -141,18 +142,32 @@ class _HalfFumbleDetailScreenState
 
   Future<void> _toggleVoiceMemory() async {
     final voice = _voice;
-    if (voice == null) return;
+    if (voice == null || _voiceStarting) return;
+    if (voice.isListening) {
+      setState(() => _listening = false);
+      await voice.stop();
+      if (!mounted) return;
+      setState(() => _listening = voice.isListening);
+      return;
+    }
+    setState(() => _voiceStarting = true);
     final listening = await FumblePreviewActions.toggleVoiceMemory(
       context: context,
       ref: ref,
       noteController: _note,
       onChanged: () {
         if (!mounted) return;
-        setState(() => _listening = voice.isListening);
+        setState(() {
+          _listening = voice.isListening;
+          if (!voice.isListening) _voiceStarting = false;
+        });
       },
     );
     if (!mounted) return;
-    setState(() => _listening = listening);
+    setState(() {
+      _listening = listening;
+      _voiceStarting = false;
+    });
   }
 
   Future<void> _onSave(HalfFumble half) async {
@@ -513,9 +528,12 @@ class _HalfFumbleDetailScreenState
                     imageLocked: half.hasLockedAiImage ||
                         (_previewAiImageUrl?.trim().isNotEmpty ?? false),
                     canSaveMemory: dirty && !busy,
+                    memorySaved: !dirty && _note.text.trim().isNotEmpty,
+                    isVoiceStarting: _voiceStarting,
                     onSaveMemoryTap:
                         dirty && !busy ? () => _onSave(half) : null,
-                    onRecordTap: busy ? null : _toggleVoiceMemory,
+                    onRecordTap:
+                        busy || _voiceStarting ? null : _toggleVoiceMemory,
                     onGenerateTap:
                         busy ? null : () => _generateAiImage(half),
                     onEditTap: () =>

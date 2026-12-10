@@ -24,7 +24,6 @@ import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_mome
 import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/profile_actions.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
-import 'package:fumble/view/widgets/buttons/primary_button.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/app_error_state.dart';
@@ -63,6 +62,7 @@ class _ConnectionDetailScreenState
   var _editingLocation = false;
   DateTime? _editedMoment;
   var _listening = false;
+  var _voiceStarting = false;
   var _aiTab = ConnectionAiTab.record;
   var _generatingImage = false;
   var _generatingVideo = false;
@@ -76,6 +76,7 @@ class _ConnectionDetailScreenState
     _voice = ref.read(voiceMemoryServiceProvider);
     _note.addListener(_onNoteEdited);
     _name.addListener(_onNoteEdited);
+    _location.addListener(_onNoteEdited);
     _connectivitySub = ConnectionManager().connectionStream.listen((online) {
       if (!mounted || !online) return;
       unawaited(_loadPublicExtras());
@@ -92,6 +93,7 @@ class _ConnectionDetailScreenState
     _connectivitySub?.cancel();
     _note.removeListener(_onNoteEdited);
     _name.removeListener(_onNoteEdited);
+    _location.removeListener(_onNoteEdited);
     unawaited(_voice?.stop());
     _note.dispose();
     _name.dispose();
@@ -107,18 +109,32 @@ class _ConnectionDetailScreenState
 
   Future<void> _toggleVoiceMemory() async {
     final voice = _voice;
-    if (voice == null) return;
+    if (voice == null || _voiceStarting) return;
+    if (voice.isListening) {
+      setState(() => _listening = false);
+      await voice.stop();
+      if (!mounted) return;
+      setState(() => _listening = voice.isListening);
+      return;
+    }
+    setState(() => _voiceStarting = true);
     final listening = await FumblePreviewActions.toggleVoiceMemory(
       context: context,
       ref: ref,
       noteController: _note,
       onChanged: () {
         if (!mounted) return;
-        setState(() => _listening = voice.isListening);
+        setState(() {
+          _listening = voice.isListening;
+          if (!voice.isListening) _voiceStarting = false;
+        });
       },
     );
     if (!mounted) return;
-    setState(() => _listening = listening);
+    setState(() {
+      _listening = listening;
+      _voiceStarting = false;
+    });
   }
 
   Future<void> _loadPublicExtras() async {
@@ -171,7 +187,13 @@ class _ConnectionDetailScreenState
       fumbledAt: _editedMoment,
     );
     if (!mounted) return;
-    setState(() => _saving = false);
+    setState(() {
+      _saving = false;
+      if (ok) {
+        _editingName = false;
+        _editingLocation = false;
+      }
+    });
     if (ok) showAppToast(AppConstant.savedPermanentlyWithFumble);
   }
 
@@ -596,10 +618,14 @@ class _ConnectionDetailScreenState
                           isLockingImage: _lockingImage,
                           imageLocked: connection.hasLockedAiImage,
                           canSaveMemory: dirty && !_saving,
+                          memorySaved: !dirty &&
+                              _note.text.trim().isNotEmpty,
+                          isVoiceStarting: _voiceStarting,
                           onSaveMemoryTap: dirty && !_saving
                               ? () => _onSaveNote(connection)
                               : null,
                           onRecordTap: _saving ||
+                                  _voiceStarting ||
                                   _generatingImage ||
                                   _generatingVideo ||
                                   _lockingImage
@@ -624,14 +650,6 @@ class _ConnectionDetailScreenState
                     ),
                   ),
                 ),
-                if (dirty)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(24, 8, 24, 24.h),
-                    child: PrimaryButton(
-                      buttonName: AppConstant.done,
-                      onPressed: _saving ? null : () => _onSaveNote(connection),
-                    ),
-                  ),
               ],
             );
           },

@@ -26,6 +26,7 @@ import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
 import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
+import 'package:fumble/view/widgets/media/memory_mic_button.dart';
 
 enum _Wait2Mode { makeYourOwn, presetVideos }
 
@@ -48,6 +49,7 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
   var _generating = false;
   var _uploading = false;
   var _listening = false;
+  var _voiceStarting = false;
 
   /// Local picks before upload (refs for AI image, sources for gallery video).
   final List<XFile> _pickedImages = [];
@@ -94,16 +96,34 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
   }
 
   Future<void> _toggleVoice() async {
+    if (_voiceStarting) return;
+    final voice = ref.read(voiceMemoryServiceProvider);
+    if (voice.isListening) {
+      setState(() => _listening = false);
+      await voice.stop();
+      if (!mounted) return;
+      setState(() => _listening = voice.isListening);
+      return;
+    }
+    setState(() => _voiceStarting = true);
     final active = await FumblePreviewActions.toggleVoiceMemory(
       context: context,
       ref: ref,
       noteController: _prompt,
       onChanged: () {
         _onPromptEdited(_prompt.text);
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        setState(() {
+          _listening = voice.isListening;
+          if (!voice.isListening) _voiceStarting = false;
+        });
       },
     );
-    if (mounted) setState(() => _listening = active);
+    if (!mounted) return;
+    setState(() {
+      _listening = active;
+      _voiceStarting = false;
+    });
   }
 
   Future<void> _addImages() async {
@@ -233,6 +253,7 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
             wordCount: _wordCount,
             mediaSource: _mediaSource,
             isListening: _listening,
+            isVoiceStarting: _voiceStarting,
             busy: busy,
             uploading: _uploading,
             generating: _generating,
@@ -242,8 +263,8 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
               _pickedImages.clear();
             }),
             onAddReference: _addImages,
-            onRecordTap: busy ? () {} : _toggleVoice,
-            onGenerate: busy ? null : _onGenerate,
+            onRecordTap: busy || _voiceStarting ? null : _toggleVoice,
+            onGenerate: busy || _listening || _voiceStarting ? null : _onGenerate,
             pickedImages: _pickedImages,
             onRemovePicked: _removePickedAt,
           ),
@@ -289,6 +310,7 @@ class _MakeYourOwnCard extends StatelessWidget {
     required this.wordCount,
     required this.mediaSource,
     required this.isListening,
+    this.isVoiceStarting = false,
     required this.busy,
     required this.uploading,
     required this.generating,
@@ -305,13 +327,14 @@ class _MakeYourOwnCard extends StatelessWidget {
   final int wordCount;
   final _MediaSource mediaSource;
   final bool isListening;
+  final bool isVoiceStarting;
   final bool busy;
   final bool uploading;
   final bool generating;
   final ValueChanged<String> onPromptChanged;
   final ValueChanged<_MediaSource> onMediaSourceChanged;
   final VoidCallback onAddReference;
-  final VoidCallback onRecordTap;
+  final VoidCallback? onRecordTap;
   final VoidCallback? onGenerate;
   final List<XFile> pickedImages;
   final ValueChanged<int> onRemovePicked;
@@ -358,7 +381,8 @@ class _MakeYourOwnCard extends StatelessWidget {
               onPromptChanged: onPromptChanged,
               onRecordTap: onRecordTap,
               isListening: isListening,
-              enabled: !busy,
+              isVoiceStarting: isVoiceStarting,
+              enabled: !busy && !isListening && !isVoiceStarting,
             ),
             16.height,
             _SquareIconButton(
@@ -391,7 +415,9 @@ class _MakeYourOwnCard extends StatelessWidget {
             ),
             12.height,
             _OutlinedActionButton(
-              label: uploading
+              label: isListening || isVoiceStarting
+                  ? AppConstant.readingItMemory
+                  : uploading
                   ? AppConstant.wait2Uploading
                   : generating
                   ? (mediaSource == _MediaSource.generateWithAi
@@ -419,14 +445,16 @@ class _TypeItCard extends StatelessWidget {
     required this.onPromptChanged,
     required this.onRecordTap,
     this.isListening = false,
+    this.isVoiceStarting = false,
     this.enabled = true,
   });
 
   final TextEditingController promptController;
   final int wordCount;
   final ValueChanged<String> onPromptChanged;
-  final VoidCallback onRecordTap;
+  final VoidCallback? onRecordTap;
   final bool isListening;
+  final bool isVoiceStarting;
   final bool enabled;
 
   @override
@@ -520,12 +548,10 @@ class _TypeItCard extends StatelessWidget {
                 ),
               ),
               8.width,
-              _SquareIconButton(
-                icon: isListening ? Icons.stop_rounded : AppIcons.mic,
-                tooltip: isListening
-                    ? AppConstant.listeningMemory
-                    : AppConstant.wait2RecordVideoMemory,
-                onTap: onRecordTap,
+              MemoryMicButton(
+                isListening: isListening,
+                isStarting: isVoiceStarting,
+                onTap: (isListening || enabled) ? onRecordTap : null,
               ),
             ],
           ),

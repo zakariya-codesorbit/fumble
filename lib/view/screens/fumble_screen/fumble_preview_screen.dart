@@ -43,6 +43,7 @@ class _FumblePreviewScreenState extends ConsumerState<FumblePreviewScreen> {
   var _editingLocation = false;
   var _locationSeeded = false;
   var _listening = false;
+  var _voiceStarting = false;
   var _contactsOfferStarted = false;
   FumbleLocation? _mapLocation;
   /// Baseline after scanner GPS auto-fill — Done enables when user edits.
@@ -141,7 +142,15 @@ class _FumblePreviewScreenState extends ConsumerState<FumblePreviewScreen> {
 
   Future<void> _toggleVoiceMemory() async {
     final voice = _voice;
-    if (voice == null) return;
+    if (voice == null || _voiceStarting) return;
+    if (voice.isListening) {
+      setState(() => _listening = false);
+      await voice.stop();
+      if (!mounted) return;
+      setState(() => _listening = voice.isListening);
+      return;
+    }
+    setState(() => _voiceStarting = true);
     final listening = await FumblePreviewActions.toggleVoiceMemory(
       context: context,
       ref: ref,
@@ -151,11 +160,15 @@ class _FumblePreviewScreenState extends ConsumerState<FumblePreviewScreen> {
         setState(() {
           _listening = voice.isListening;
           _hasNote = _note.text.trim().isNotEmpty;
+          if (!voice.isListening) _voiceStarting = false;
         });
       },
     );
     if (!mounted) return;
-    setState(() => _listening = listening);
+    setState(() {
+      _listening = listening;
+      _voiceStarting = false;
+    });
   }
 
   @override
@@ -269,24 +282,33 @@ class _FumblePreviewScreenState extends ConsumerState<FumblePreviewScreen> {
                     16.height,
                     FumblePreviewRecordMemory(
                       isListening: _listening,
-                      onTap: fumble.isSavingNote ? null : _toggleVoiceMemory,
+                      isStarting: _voiceStarting,
+                      onTap: fumble.isSavingNote || _voiceStarting
+                          ? null
+                          : _toggleVoiceMemory,
                     ),
                     16.height,
                     FumblePreviewMemoryNote(
                       controller: _note,
-                      enabled: !fumble.isSavingNote && !_listening,
+                      enabled: !fumble.isSavingNote &&
+                          !_listening &&
+                          !_voiceStarting,
                     ),
                     40.height,
                   ],
                 ),
               ),
             ),
-            if (_canDone)
+            if (_canDone || _listening || _voiceStarting)
               Padding(
                 padding: EdgeInsets.fromLTRB(24, 8, 24, 24.h),
                 child: PrimaryButton(
-                  buttonName: AppConstant.done,
-                  onPressed: fumble.isSavingNote
+                  buttonName: _listening || _voiceStarting
+                      ? AppConstant.readingItMemory
+                      : AppConstant.done,
+                  onPressed: fumble.isSavingNote ||
+                          _listening ||
+                          _voiceStarting
                       ? null
                       : () => FumblePreviewActions.saveNoteAndFinish(
                           ref: ref,

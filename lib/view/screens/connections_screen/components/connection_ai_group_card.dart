@@ -11,6 +11,7 @@ import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
+import 'package:fumble/view/widgets/media/memory_mic_button.dart';
 
 enum ConnectionAiTab { record, generation, video }
 
@@ -46,6 +47,8 @@ class ConnectionAiGroupCard extends StatelessWidget {
     this.onEditTap,
     this.onSaveMemoryTap,
     this.canSaveMemory = false,
+    this.memorySaved = false,
+    this.isVoiceStarting = false,
   });
 
   final ConnectionAiTab tab;
@@ -79,6 +82,12 @@ class ConnectionAiGroupCard extends StatelessWidget {
   final VoidCallback? onEditTap;
   final VoidCallback? onSaveMemoryTap;
   final bool canSaveMemory;
+
+  /// True after a successful save with no unsaved edits (shows Base44 status line).
+  final bool memorySaved;
+
+  /// True while mic permissions / STT init is in progress (spinner).
+  final bool isVoiceStarting;
 
   List<ConnectionAiTab> get _tabs => showVideoTab
       ? ConnectionAiTab.values
@@ -136,6 +145,8 @@ class ConnectionAiGroupCard extends StatelessWidget {
                 noteController: noteController,
                 enabled: noteEnabled,
                 isListening: isListening,
+                isVoiceStarting: isVoiceStarting,
+                memorySaved: memorySaved,
                 onRecordTap: onRecordTap,
                 onSaveTap: onSaveMemoryTap,
                 canSave: canSaveMemory,
@@ -224,6 +235,8 @@ class _RecordMemoryPanel extends StatelessWidget {
     required this.noteController,
     required this.enabled,
     required this.isListening,
+    this.isVoiceStarting = false,
+    this.memorySaved = false,
     this.onRecordTap,
     this.onSaveTap,
     this.canSave = false,
@@ -232,6 +245,8 @@ class _RecordMemoryPanel extends StatelessWidget {
   final TextEditingController noteController;
   final bool enabled;
   final bool isListening;
+  final bool isVoiceStarting;
+  final bool memorySaved;
   final VoidCallback? onRecordTap;
   final VoidCallback? onSaveTap;
   final bool canSave;
@@ -386,33 +401,12 @@ class _RecordMemoryPanel extends StatelessWidget {
                         ),
                       ),
                       8.width,
-                      Material(
-                        color: AppColors.clear,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          onTap: enabled ? onRecordTap : null,
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isListening
-                                    ? AppColors.primaryMuted
-                                    : AppColors.primary.withValues(
-                                        alpha: 0.40,
-                                      ),
-                              ),
-                            ),
-                            child: Icon(
-                              isListening ? Icons.mic : AppIcons.mic,
-                              size: 20,
-                              color: AppColors.primaryMuted,
-                            ),
-                          ),
-                        ),
+                      MemoryMicButton(
+                        isListening: isListening,
+                        isStarting: isVoiceStarting,
+                        // Mic must stay tappable while listening so the user
+                        // can stop (note field is disabled during listen).
+                        onTap: (isListening || enabled) ? onRecordTap : null,
                       ),
                     ],
                   ),
@@ -427,10 +421,30 @@ class _RecordMemoryPanel extends StatelessWidget {
                   ),
                   8.height,
                   _FullWidthOutlineButton(
-                    label: AppConstant.saveTheMemory,
+                    label: isListening || isVoiceStarting
+                        ? AppConstant.readingItMemory
+                        : AppConstant.saveTheMemory,
                     icon: AppIcons.autoAwesome,
-                    onTap: canSave ? onSaveTap : null,
+                    onTap: isListening || isVoiceStarting
+                        ? null
+                        : (canSave ? onSaveTap : null),
                   ),
+                  if (memorySaved &&
+                      !isListening &&
+                      !isVoiceStarting &&
+                      text.trim().isNotEmpty) ...[
+                    10.height,
+                    AppConstant.memorySavedCoverageStatus(
+                      place: placeDone,
+                      insideOutside: insideDone,
+                      firstTime: firstDone,
+                    ).toText(
+                      color: const Color(0xFF34D399),
+                      fontSize: 12,
+                      fontWeight: AppStyle.w500,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -695,15 +709,26 @@ class _AiVideoPanel extends StatelessWidget {
                 ),
               ),
               clipBehavior: Clip.antiAlias,
-              child: AiTestVideoPlayer(
-                key: ValueKey(
-                  videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty',
+              // Base44 Full Fumble AI Video: aspect-[9/16] portrait, contain.
+              child: SizedBox(
+                width: double.infinity,
+                height: AppConstant.fullFumbleVideoPreviewMaxHeight,
+                child: ColoredBox(
+                  color: AppColors.background,
+                  child: AiTestVideoPlayer(
+                    key: ValueKey(
+                      videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty',
+                    ),
+                    url: videoUrl,
+                    posterImageUrl: imageUrl,
+                    aspectRatio: AppConstant.fullFumbleVideoAspectRatio,
+                    fillsParent: true,
+                    fit: BoxFit.contain,
+                    backgroundColor: AppColors.background,
+                    borderRadius: BorderRadius.circular(11),
+                    showBorder: false,
+                  ),
                 ),
-                url: videoUrl,
-                posterImageUrl: imageUrl,
-                aspectRatio: 16 / 10,
-                borderRadius: BorderRadius.circular(11),
-                showBorder: false,
               ),
             ),
             if (isGenerating)

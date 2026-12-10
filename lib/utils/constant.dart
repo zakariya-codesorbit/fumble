@@ -225,7 +225,28 @@ abstract final class AppConstant {
   static String fumbledMemoryWordCount(int count) =>
       '$count/$fumbledMemoryMaxWords words';
   static const String saveTheMemory = 'SAVE THE MEMORY';
+  /// Shown on the Record Memory CTA while speech-to-text is active (Base44).
+  static const String readingItMemory = 'READING IT…';
   static const String yourMemory = 'YOUR MEMORY';
+
+  /// Base44 post-save checklist line under SAVE THE MEMORY.
+  static String memorySavedCoverageStatus({
+    required bool place,
+    required bool insideOutside,
+    required bool firstTime,
+  }) {
+    final parts = <String>[
+      if (place) 'the place',
+      if (insideOutside) 'inside/outside',
+      if (firstTime) 'first time',
+    ];
+    if (parts.isEmpty) return 'Saved.';
+    if (parts.length == 1) return 'Saved. ${parts.first} is covered.';
+    if (parts.length == 2) {
+      return 'Saved. ${parts[0]} and ${parts[1]} are covered.';
+    }
+    return 'Saved. ${parts[0]}, ${parts[1]} and ${parts[2]} are covered.';
+  }
   static const String whosInTheMemory = "WHO'S IN THE MEMORY";
   static const String includeYourself = 'INCLUDE YOURSELF';
   static const String locationOnly = 'LOCATION ONLY';
@@ -328,8 +349,12 @@ abstract final class AppConstant {
       'Capture a 5 to 8 second vertical video of a moment — travels, a night out, whatever you want to remember until it becomes a Fumble.';
   /// Wait 2 media frame — matches Base44 `aspect-[9/16]`.
   static const double wait2AspectRatio = 9 / 16;
+  /// Full Fumble AI Video Memory — Base44 portrait `aspect-[9/16]`.
+  static const double fullFumbleVideoAspectRatio = 9 / 16;
   /// Base44 preview: `max-h-[26rem]` (26 × 16 = 416).
   static const double wait2PreviewMaxHeight = 416;
+  /// Full Fumble video panel max height (same Base44 cap as Wait 2).
+  static const double fullFumbleVideoPreviewMaxHeight = 416;
   static const String wait2TypeItOrSayIt = 'TYPE IT OR SAY IT IN ONE GO';
   static const String wait2ThreeThingsHint =
       'Three things are needed: where you are, who should be in the video, and what you are doing.';

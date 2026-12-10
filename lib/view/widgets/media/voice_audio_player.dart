@@ -242,11 +242,7 @@ class _VoiceAudioPlayerState extends State<VoiceAudioPlayer> {
           4.width,
           GestureDetector(
             onTap: _openMore,
-            child: const Icon(
-              Icons.more_vert_rounded,
-              color: _ink,
-              size: 20,
-            ),
+            child: const Icon(Icons.more_vert_rounded, color: _ink, size: 20),
           ),
         ],
       ),
