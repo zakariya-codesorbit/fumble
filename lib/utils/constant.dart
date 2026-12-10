@@ -572,6 +572,8 @@ abstract final class AppConstant {
   static const String locationServicesTitle = 'Location is off';
   static const String locationServicesSettings =
       'Location services are turned off on this device. Turn them on so Fumble can fill the meeting place when you Fumble someone.';
+  static const String locationServicesSettingsIos =
+      'Location Services are turned off. Open Settings → Privacy & Security → Location Services, turn them on, then allow Fumble While Using the App.';
   static const String invalidQr = 'This isn\'t a valid Fumble code.';
   static const String malformedQr = 'This Fumble code is malformed.';
   static const String unsupportedQrVersion =

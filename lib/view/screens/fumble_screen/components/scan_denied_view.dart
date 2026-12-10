@@ -41,7 +41,19 @@ class ScanDeniedView extends StatelessWidget {
           12.height,
           TextButton(
             onPressed: onRetry,
-            child: AppConstant.retry.toText(color: AppColors.primary),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(88, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              textStyle: const TextStyle(
+                fontSize: 17,
+                fontWeight: AppStyle.w600,
+              ),
+            ),
+            child: AppConstant.retry.toText(
+              color: AppColors.primary,
+              fontSize: 17,
+              fontWeight: AppStyle.w600,
+            ),
           ),
         ],
       ),

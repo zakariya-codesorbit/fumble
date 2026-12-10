@@ -79,7 +79,12 @@ class ScannerNotifier extends AutoDisposeNotifier<ScannerState> {
     final success =
         await ref.read(fumbleNotifierProvider.notifier).resolveScan(raw);
     if (success) {
-      replace(AppRoutes.fumblePreview);
+      // New scan sets preview → detail/preview flow. Already-connected
+      // navigates to connection detail inside resolveScan.
+      final preview = ref.read(fumbleNotifierProvider).preview;
+      if (preview != null) {
+        replace(AppRoutes.fumblePreview);
+      }
       return;
     }
     await controller.start();

@@ -99,8 +99,13 @@ class FumbleNotifier extends Notifier<FumbleState> {
           .read(connectionRepositoryProvider)
           .hasLocalConnection(ownerUid: uid, peerUid: payload.userId);
       if (already) {
-        showAppToast(AppConstant.alreadyConnected, isError: true);
-        return false;
+        // Existing Full Fumble — open their detail, no "already connected" toast.
+        unawaited(AnalyticsService.instance.logQrScanned());
+        replace(
+          AppRoutes.connectionDetail,
+          arguments: payload.userId,
+        );
+        return true;
       }
 
       state = state.copyWith(
@@ -232,8 +237,9 @@ class FumbleNotifier extends Notifier<FumbleState> {
           );
       if (state.preview?.peerUid != preview.peerUid) return;
       if (!created) {
-        showAppToast(AppConstant.alreadyConnected, isError: true);
-        cancel();
+        // Race / already linked — treat as saved so preview opens detail.
+        state = state.copyWith(isConnecting: false, connectionSaved: true);
+        ref.refreshConnectionsLists();
         return;
       }
       unawaited(AnalyticsService.instance.logFumbleConfirmed());

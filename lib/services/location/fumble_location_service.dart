@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
@@ -57,28 +59,36 @@ class FumbleLocation {
 /// Location permission + GPS helpers for onboarding country + fumble place.
 abstract final class FumbleLocationService {
   /// Requests location when needed. Opens Settings if permanently denied.
+  ///
+  /// On iOS, system Location Services being off is reported as
+  /// permanentlyDenied *before* any prompt — opening the app Settings page
+  /// then shows no Location row. Always enable services first, then request.
   static Future<bool> ensurePermission(BuildContext context) async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      if (!context.mounted) return false;
+      final servicesOn = await ensureLocationServices(context);
+      if (!servicesOn) return false;
+    }
+
     var status = await Permission.locationWhenInUse.status;
     if (status.isGranted) return true;
 
-    if (status.isPermanentlyDenied) {
-      if (!context.mounted) return false;
-      await _showSettingsSheet(context);
-      return (await Permission.locationWhenInUse.status).isGranted;
+    // notDetermined maps to denied — request the system dialog so iOS also
+    // registers Fumble under Settings → Location.
+    if (!status.isPermanentlyDenied && !status.isRestricted) {
+      status = await Permission.locationWhenInUse.request();
+      if (status.isGranted) return true;
     }
 
-    status = await Permission.locationWhenInUse.request();
-    if (status.isGranted) return true;
-
-    if (status.isPermanentlyDenied) {
+    if (status.isPermanentlyDenied || status.isDenied) {
       if (!context.mounted) return false;
-      await _showSettingsSheet(context);
+      await _showPermissionSettingsSheet(context);
       return (await Permission.locationWhenInUse.status).isGranted;
     }
     return false;
   }
 
-  static Future<void> _showSettingsSheet(BuildContext context) {
+  static Future<void> _showPermissionSettingsSheet(BuildContext context) {
     return SettingActions.showConfirmSheet(
       context: context,
       title: AppConstant.locationPermissionTitle,
@@ -89,6 +99,16 @@ abstract final class FumbleLocationService {
     );
   }
 
+  /// Opens the platform screen where location can be turned on.
+  /// Android → location settings. iOS → app settings (Location appears after
+  /// a permission request; Privacy → Location Services is not deep-linkable).
+  static Future<bool> openDeviceLocationSettings() {
+    if (Platform.isAndroid) {
+      return Geolocator.openLocationSettings();
+    }
+    return openAppSettings();
+  }
+
   /// Prompts to enable the system Location toggle when services are off.
   static Future<bool> ensureLocationServices(BuildContext context) async {
     if (await Geolocator.isLocationServiceEnabled()) return true;
@@ -96,10 +116,12 @@ abstract final class FumbleLocationService {
     await SettingActions.showConfirmSheet(
       context: context,
       title: AppConstant.locationServicesTitle,
-      description: AppConstant.locationServicesSettings,
+      description: Platform.isIOS
+          ? AppConstant.locationServicesSettingsIos
+          : AppConstant.locationServicesSettings,
       primaryCta: AppConstant.openSettings,
       destructive: false,
-      onPrimaryTap: Geolocator.openLocationSettings,
+      onPrimaryTap: openDeviceLocationSettings,
     );
     return Geolocator.isLocationServiceEnabled();
   }
