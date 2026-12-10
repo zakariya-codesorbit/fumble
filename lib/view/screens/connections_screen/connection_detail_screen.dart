@@ -74,8 +74,6 @@ class _ConnectionDetailScreenState
   var _listening = false;
   var _voiceStarting = false;
   var _aiTab = ConnectionAiTab.record;
-  var _generatingImage = false;
-  var _generatingVideo = false;
   var _lockingImage = false;
   String? _previewAiImageUrl;
   String? _previewAiVideoUrl;
@@ -84,6 +82,12 @@ class _ConnectionDetailScreenState
   void initState() {
     super.initState();
     _voice = ref.read(voiceMemoryServiceProvider);
+    final inFlight = ref.read(aiMemoryInFlightProvider);
+    if (inFlight.isVideoGenerating(widget.peerUid)) {
+      _aiTab = ConnectionAiTab.video;
+    } else if (inFlight.isImageGenerating(widget.peerUid)) {
+      _aiTab = ConnectionAiTab.generation;
+    }
     _note.addListener(_onNoteEdited);
     _name.addListener(_onNoteEdited);
     _location.addListener(_onNoteEdited);
@@ -116,8 +120,14 @@ class _ConnectionDetailScreenState
     });
   }
 
+  bool _isImageGenerating() =>
+      ref.read(aiMemoryInFlightProvider).isImageGenerating(widget.peerUid);
+
+  bool _isVideoGenerating() =>
+      ref.read(aiMemoryInFlightProvider).isVideoGenerating(widget.peerUid);
+
   bool get _aiBusy =>
-      _generatingImage || _generatingVideo || _lockingImage;
+      _isImageGenerating() || _isVideoGenerating() || _lockingImage;
 
   Future<bool> _confirmLeaveWhileGenerating() async {
     var confirmed = false;
@@ -256,7 +266,7 @@ class _ConnectionDetailScreenState
   }
 
   Future<void> _generateAiVideo(Connection connection) async {
-    if (_generatingVideo || _generatingImage || _lockingImage) return;
+    if (_isVideoGenerating() || _isImageGenerating() || _lockingImage) return;
     if (!await NetworkGuard.ensureOnline()) return;
     final memory = _note.text.trim();
     if (memory.length < 8) {
@@ -275,12 +285,12 @@ class _ConnectionDetailScreenState
     final videoService = ref.read(aiVideoMemoryServiceProvider);
     final connections = ref.read(connectionRepositoryProvider);
     final ownerUid = ref.read(authServiceProvider).currentUser?.uid;
-    setState(() {
-      _generatingVideo = true;
-      _aiTab = ConnectionAiTab.video;
-    });
+    final inFlight = ref.read(aiMemoryInFlightProvider.notifier);
+    final peerUid = connection.peerUid;
+    inFlight.markVideo(peerUid);
+    setState(() => _aiTab = ConnectionAiTab.video);
     try {
-      final result = await videoService.generate(peerUid: connection.peerUid);
+      final result = await videoService.generate(peerUid: peerUid);
 
       final videoUrl = result.videoUrl?.trim() ?? '';
       final generationId = result.generationId.trim();
@@ -290,7 +300,7 @@ class _ConnectionDetailScreenState
           generationId.isNotEmpty) {
         await connections.applyLockedAiVideo(
           ownerUid: ownerUid,
-          peerUid: connection.peerUid,
+          peerUid: peerUid,
           videoUrl: videoUrl,
           generationId: generationId,
           storagePath: result.storagePath,
@@ -300,7 +310,6 @@ class _ConnectionDetailScreenState
       if (!mounted) return;
       setState(() {
         _previewAiVideoUrl = videoUrl.isEmpty ? null : videoUrl;
-        _generatingVideo = false;
       });
       showAppToast(AppConstant.aiVideoLockedToast);
       ref.invalidate(currentUserProfileProvider);
@@ -308,18 +317,18 @@ class _ConnectionDetailScreenState
     } on AiVideoMemoryException catch (e) {
       debugPrint('[AiVideoMemory] UI generate error toast="${e.message}"');
       if (!mounted) return;
-      setState(() => _generatingVideo = false);
       showAppToast(e.message, isError: true);
     } catch (e, st) {
       debugPrint('[AiVideoMemory] UI generate unexpected: $e\n$st');
       if (!mounted) return;
-      setState(() => _generatingVideo = false);
       showAppToast(AppConstant.somethingWrong, isError: true);
+    } finally {
+      inFlight.clearVideo(peerUid);
     }
   }
 
   Future<void> _generateAiImage(Connection connection) async {
-    if (_generatingImage || _lockingImage) return;
+    if (_isImageGenerating() || _lockingImage) return;
     if (!await NetworkGuard.ensureOnline()) return;
     final memory = _note.text.trim();
     if (memory.length < 8) {
@@ -341,13 +350,16 @@ class _ConnectionDetailScreenState
     final imageService = ref.read(aiImageMemoryServiceProvider);
     final connections = ref.read(connectionRepositoryProvider);
     final ownerUid = ref.read(authServiceProvider).currentUser?.uid;
+    final inFlight = ref.read(aiMemoryInFlightProvider.notifier);
+    final peerUid = connection.peerUid;
+    inFlight.markImage(peerUid);
     setState(() {
-      _generatingImage = true;
       _lockingImage = false;
+      _aiTab = ConnectionAiTab.generation;
     });
     try {
       final result = await imageService.generate(
-        peerUid: connection.peerUid,
+        peerUid: peerUid,
         extraHint: _aiPrompt.text,
       );
 
@@ -369,7 +381,7 @@ class _ConnectionDetailScreenState
       if (generationId.isNotEmpty) {
         if (!result.locked) {
           final locked = await imageService.lock(
-            peerUid: connection.peerUid,
+            peerUid: peerUid,
             generationId: generationId,
           );
           imageUrl = locked.imageUrl.trim().isNotEmpty
@@ -384,7 +396,7 @@ class _ConnectionDetailScreenState
             imageUrl.isNotEmpty) {
           await connections.applyLockedAiImage(
             ownerUid: ownerUid,
-            peerUid: connection.peerUid,
+            peerUid: peerUid,
             imageUrl: imageUrl,
             generationId: lockedId,
             storagePath: storagePath,
@@ -400,7 +412,6 @@ class _ConnectionDetailScreenState
       setState(() {
         _previewAiImageUrl = imageUrl.isEmpty ? null : imageUrl;
         _lockingImage = false;
-        _generatingImage = false;
       });
       if (imageUrl.isNotEmpty) {
         showAppToast(AppConstant.aiImageLockedToast);
@@ -413,19 +424,15 @@ class _ConnectionDetailScreenState
     } on AiImageMemoryException catch (e) {
       debugPrint('[AiImageMemory] UI generate error toast="${e.message}"');
       if (!mounted) return;
-      setState(() {
-        _generatingImage = false;
-        _lockingImage = false;
-      });
+      setState(() => _lockingImage = false);
       showAppToast(e.message, isError: true);
     } catch (e, st) {
       debugPrint('[AiImageMemory] UI generate unexpected: $e\n$st');
       if (!mounted) return;
-      setState(() {
-        _generatingImage = false;
-        _lockingImage = false;
-      });
+      setState(() => _lockingImage = false);
       showAppToast(AppConstant.somethingWrong, isError: true);
+    } finally {
+      inFlight.clearImage(peerUid);
     }
   }
 
@@ -479,9 +486,20 @@ class _ConnectionDetailScreenState
     final connectionsAsync = ref.watch(connectionsProvider);
     final aiCoins =
         ref.watch(currentUserProfileProvider).valueOrNull?.aiCoins ?? 0;
+    final generatingImage = ref.watch(
+      aiMemoryInFlightProvider.select(
+        (s) => s.isImageGenerating(widget.peerUid),
+      ),
+    );
+    final generatingVideo = ref.watch(
+      aiMemoryInFlightProvider.select(
+        (s) => s.isVideoGenerating(widget.peerUid),
+      ),
+    );
+    final aiBusy = generatingImage || generatingVideo || _lockingImage;
 
     return PopScope(
-      canPop: !_saving && !_aiBusy,
+      canPop: !_saving && !aiBusy,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         await _onBack();
@@ -685,15 +703,15 @@ class _ConnectionDetailScreenState
                           noteEnabled:
                               !_saving &&
                               !_listening &&
-                              !_generatingImage &&
-                              !_generatingVideo &&
+                              !generatingImage &&
+                              !generatingVideo &&
                               !_lockingImage,
                           aiImageUrl:
                               _previewAiImageUrl ?? connection.aiImageUrl,
                           aiVideoUrl:
                               _previewAiVideoUrl ?? connection.aiVideoUrl,
-                          isGeneratingImage: _generatingImage,
-                          isGeneratingVideo: _generatingVideo,
+                          isGeneratingImage: generatingImage,
+                          isGeneratingVideo: generatingVideo,
                           isLockingImage: _lockingImage,
                           imageLocked: connection.hasLockedAiImage,
                           canSaveMemory: dirty && !_saving,
@@ -705,20 +723,20 @@ class _ConnectionDetailScreenState
                               : null,
                           onRecordTap: _saving ||
                                   _voiceStarting ||
-                                  _generatingImage ||
-                                  _generatingVideo ||
+                                  generatingImage ||
+                                  generatingVideo ||
                                   _lockingImage
                               ? null
                               : _toggleVoiceMemory,
                           onGenerateTap: _saving ||
                                   _lockingImage ||
-                                  _generatingVideo
+                                  generatingVideo
                               ? null
                               : () => _generateAiImage(connection),
                           onRegenerateVideoTap: _saving ||
-                                  _generatingImage ||
+                                  generatingImage ||
                                   _lockingImage ||
-                                  _generatingVideo
+                                  generatingVideo
                               ? null
                               : () => _generateAiVideo(connection),
                           onEditTap: () =>

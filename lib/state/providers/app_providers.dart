@@ -22,4 +22,9 @@ export '../notifiers/setting_notifier.dart'
     show settingNotifierProvider, SettingNotifier, SettingState;
 export '../notifiers/splash_notifier.dart'
     show splashNotifierProvider, SplashNotifier, SplashState;
+export '../notifiers/ai_memory_in_flight_notifier.dart'
+    show
+        aiMemoryInFlightProvider,
+        AiMemoryInFlightNotifier,
+        AiMemoryInFlightState;
 export 'service_providers.dart';
