@@ -708,20 +708,22 @@ class _AiVideoPanel extends StatelessWidget {
         12.height,
         Stack(
           children: [
-            Container(
+            // Same border/clip pattern as [_AiMediaFrame]: keep the stroke
+            // outside ClipRRect so top L/R corners are not eaten by the player.
+            DecoratedBox(
               decoration: BoxDecoration(
+                color: AppColors.background,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: AppColors.primaryMuted.withValues(alpha: 0.20),
                 ),
               ),
-              clipBehavior: Clip.antiAlias,
-              // Base44 Full Fumble AI Video: aspect-[9/16] portrait, contain.
-              child: SizedBox(
-                width: double.infinity,
-                height: AppConstant.fullFumbleVideoPreviewMaxHeight,
-                child: ColoredBox(
-                  color: AppColors.background,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                // Base44 Full Fumble AI Video: aspect-[9/16] portrait, contain.
+                child: SizedBox(
+                  width: double.infinity,
+                  height: AppConstant.fullFumbleVideoPreviewMaxHeight,
                   child: AiTestVideoPlayer(
                     key: ValueKey(
                       videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty',
@@ -732,7 +734,7 @@ class _AiVideoPanel extends StatelessWidget {
                     fillsParent: true,
                     fit: BoxFit.contain,
                     backgroundColor: AppColors.background,
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: BorderRadius.zero,
                     showBorder: false,
                   ),
                 ),
@@ -741,7 +743,7 @@ class _AiVideoPanel extends StatelessWidget {
             if (isGenerating)
               Positioned.fill(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(11),
                   child: AiImageGeneratingOverlay(
                     messages: AppConstant.aiVideoGeneratingMessages,
                     icon: AppIcons.videocam,
