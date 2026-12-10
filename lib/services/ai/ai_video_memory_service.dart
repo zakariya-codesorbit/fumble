@@ -75,6 +75,11 @@ class AiVideoMemoryService {
     if (lower.contains('record a memory')) {
       return AppConstant.aiVideoGenerateNeedMemory;
     }
+    if (lower.contains('clear description') ||
+        lower.contains('real words') ||
+        lower.contains('random letters')) {
+      return AppConstant.aiPromptNeedMeaningful;
+    }
     // Never surface provider jargon ("rejected", "prompt", etc.).
     if (lower.contains('rejected') ||
         lower.contains('provider') ||

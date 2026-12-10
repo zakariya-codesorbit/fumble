@@ -13,6 +13,7 @@ import 'package:fumble/services/network/connection_manager.dart';
 import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
+import 'package:fumble/utils/ai_prompt_validator.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
@@ -213,9 +214,17 @@ class _ConnectionDetailScreenState
       peerUid: widget.peerUid,
     );
     if (!mounted || requestId != _extrasRequestId) return;
-    if (extras == null || _locationSeeded) return;
+    if (extras == null || _locationSeeded || _editingLocation) return;
+    // Only fill an empty field — never overwrite a typed place.
+    if (_location.text.trim().isNotEmpty) {
+      _locationSeeded = true;
+      return;
+    }
     final place = extras.location?.trim() ?? '';
-    if (place.isEmpty) return;
+    if (place.isEmpty) {
+      _locationSeeded = true;
+      return;
+    }
     setState(() {
       _location.text = place;
       _locationSeeded = true;
@@ -233,11 +242,14 @@ class _ConnectionDetailScreenState
         _name.text = connection.name;
         _nameSeeded = true;
       }
-      if (_locationSeeded) return;
-      final place = connection.fumblePlace?.trim() ?? '';
-      if (place.isEmpty) return;
-      _location.text = place;
-      _locationSeeded = true;
+      // Match Half Fumble: claim seed once so late sync/extras never wipe edits.
+      if (!_locationSeeded) {
+        final place = connection.fumblePlace?.trim() ?? '';
+        if (place.isNotEmpty) {
+          _location.text = place;
+        }
+        _locationSeeded = true;
+      }
     } finally {
       _seedingControllers = false;
     }
@@ -269,8 +281,14 @@ class _ConnectionDetailScreenState
     if (_isVideoGenerating() || _isImageGenerating() || _lockingImage) return;
     if (!await NetworkGuard.ensureOnline()) return;
     final memory = _note.text.trim();
-    if (memory.length < 8) {
-      showAppToast(AppConstant.aiVideoGenerateNeedMemory, isError: true);
+    final memoryIssue = AiPromptValidator.validate(memory);
+    if (memoryIssue != null) {
+      showAppToast(
+        memoryIssue == AiPromptIssue.tooShort
+            ? AppConstant.aiVideoGenerateNeedMemory
+            : AppConstant.aiPromptNeedMeaningful,
+        isError: true,
+      );
       setState(() => _aiTab = ConnectionAiTab.record);
       return;
     }
@@ -331,8 +349,14 @@ class _ConnectionDetailScreenState
     if (_isImageGenerating() || _lockingImage) return;
     if (!await NetworkGuard.ensureOnline()) return;
     final memory = _note.text.trim();
-    if (memory.length < 8) {
-      showAppToast(AppConstant.aiImageGenerateNeedMemory, isError: true);
+    final memoryIssue = AiPromptValidator.validate(memory);
+    if (memoryIssue != null) {
+      showAppToast(
+        memoryIssue == AiPromptIssue.tooShort
+            ? AppConstant.aiImageGenerateNeedMemory
+            : AppConstant.aiPromptNeedMeaningful,
+        isError: true,
+      );
       setState(() => _aiTab = ConnectionAiTab.record);
       return;
     }
@@ -691,7 +715,10 @@ class _ConnectionDetailScreenState
                                 : () => _editMoment(moment),
                             onLocationTap: _saving
                                 ? null
-                                : () => setState(() => _editingLocation = true),
+                                : () => setState(() {
+                                      _locationSeeded = true;
+                                      _editingLocation = true;
+                                    }),
                           ),
                         16.height,
                         ConnectionAiGroupCard(

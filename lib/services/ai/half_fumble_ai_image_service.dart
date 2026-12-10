@@ -64,6 +64,11 @@ class HalfFumbleAiImageService {
     if (lower.contains('record a memory')) {
       return AppConstant.aiImageGenerateNeedMemory;
     }
+    if (lower.contains('clear description') ||
+        lower.contains('real words') ||
+        lower.contains('random letters')) {
+      return AppConstant.aiPromptNeedMeaningful;
+    }
     if (lower.contains('rejected') ||
         lower.contains('provider') ||
         lower.contains('couldn\'t create this image') ||

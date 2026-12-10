@@ -478,10 +478,10 @@ class ConnectionRepository {
       }
       try {
         final coords = latestLocal.fumbleLocation ?? peer.fumbleLocation;
-        // Geocode coords first — never prefer peer's coarse city label
-        // (e.g. "Islamabad Pakistan") when precise lat/lng exist.
+        // Keep a user-edited meeting place. Only geocode when empty so
+        // custom Edit Location text is not stomped by GPS reverse-geocode.
         String? placeLabel = latestLocal.fumblePlace;
-        if (coords != null) {
+        if (!RepoUtils.filled(placeLabel) && coords != null) {
           final geocoded = await FumbleLocationService.placeLabel(coords);
           if (RepoUtils.filled(geocoded)) {
             placeLabel = geocoded;
@@ -977,9 +977,9 @@ class ConnectionRepository {
         : Timestamp.fromDate(fumbledAt);
     final coords = fumbleLocation ?? peer.fumbleLocation;
     final placeValue = coords?.toGeoPoint();
-    // Prefer a geocoded label from coords over a possibly coarse stored string.
+    // Prefer the stored/edited meeting place; geocode only as a fill-in.
     String? placeLabel = RepoUtils.blankToNull(fumblePlace);
-    if (coords != null) {
+    if (!RepoUtils.filled(placeLabel) && coords != null) {
       final geocoded = await FumbleLocationService.placeLabel(coords);
       if (RepoUtils.filled(geocoded)) {
         placeLabel = geocoded;

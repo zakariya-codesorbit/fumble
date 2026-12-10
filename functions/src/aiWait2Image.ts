@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "crypto";
 import { falKey, IMAGE_GENERATION_TOKEN_COST } from "./aiImageMemory";
+import { assertMeaningfulAiPrompt } from "./aiPromptValidation";
 
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
@@ -242,13 +243,10 @@ export const generateWait2AiImage = onCall(
   },
   async (request) => {
     const uid = requireAuth(request);
-    const prompt = String(request.data?.prompt ?? "").trim();
-    if (prompt.length < MIN_PROMPT_CHARS) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Write a short story before generating an image."
-      );
-    }
+    const prompt = assertMeaningfulAiPrompt(request.data?.prompt, {
+      minChars: MIN_PROMPT_CHARS,
+      tooShortMessage: "Write a short story before generating an image.",
+    });
 
     const rawRefs = Array.isArray(request.data?.referenceImageUrls)
       ? (request.data.referenceImageUrls as unknown[])

@@ -497,24 +497,18 @@ class _VideoSurface extends StatelessWidget {
     final isPlaying = value?.isPlaying ?? false;
     final showCenterPlay = ready && !failed && !isPlaying && !buffering;
 
-    Widget posterLayer() {
+    Widget solidBackdrop() => ColoredBox(color: backgroundColor);
+
+    Widget posterLayer({bool showEmptyIcon = true}) {
       if (poster.isNotEmpty) {
         return CachedNetworkImage(
           imageUrl: poster,
           fit: BoxFit.cover,
-          placeholder: (_, _) => ColoredBox(color: backgroundColor),
-          errorWidget: (_, _, _) => ColoredBox(
-            color: backgroundColor,
-            child: const Center(
-              child: Icon(
-                AppIcons.autoAwesome,
-                color: AppColors.primary,
-                size: 32,
-              ),
-            ),
-          ),
+          placeholder: (_, _) => solidBackdrop(),
+          errorWidget: (_, _, _) => solidBackdrop(),
         );
       }
+      if (!showEmptyIcon) return solidBackdrop();
       return ColoredBox(
         color: backgroundColor,
         child: const Center(
@@ -527,9 +521,11 @@ class _VideoSurface extends StatelessWidget {
       );
     }
 
-    Widget loadingOverlay({required String label}) {
+    Widget loadingOverlay({required String label, required bool opaque}) {
       return ColoredBox(
-        color: AppColors.background.withValues(alpha: 0.35),
+        color: opaque
+            ? backgroundColor
+            : AppColors.background.withValues(alpha: 0.35),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -553,6 +549,10 @@ class _VideoSurface extends StatelessWidget {
         ),
       );
     }
+
+    // First-load / empty: never stack a camera glyph under a spinner.
+    final initializing = hasVideoUrl && !ready && !failed;
+    final showInitLoader = initializing || (buffering && !ready);
 
     return Container(
       decoration: BoxDecoration(
@@ -625,12 +625,14 @@ class _VideoSurface extends StatelessWidget {
                         ),
                       )
                     else
-                      posterLayer(),
-                    if (buffering)
+                      // No camera icon under the first-load spinner.
+                      posterLayer(showEmptyIcon: !showInitLoader),
+                    if (buffering || initializing)
                       loadingOverlay(
                         label: ready
                             ? AppConstant.videoBuffering
                             : AppConstant.loading,
+                        opaque: !ready,
                       ),
                     if (showCenterPlay)
                       Center(

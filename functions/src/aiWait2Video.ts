@@ -3,6 +3,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "crypto";
 import { falKey } from "./aiImageMemory";
 import { VIDEO_GENERATION_TOKEN_COST } from "./aiVideoMemory";
+import { assertMeaningfulAiPrompt } from "./aiPromptValidation";
 import {
   buildSpokenDialogueLine,
   ensureOwnerKlingVoiceId,
@@ -289,13 +290,10 @@ export const generateWait2AiVideo = onCall(
   },
   async (request) => {
     const uid = requireAuth(request);
-    const prompt = String(request.data?.prompt ?? "").trim();
-    if (prompt.length < MIN_PROMPT_CHARS) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Write a short story before generating a video."
-      );
-    }
+    const prompt = assertMeaningfulAiPrompt(request.data?.prompt, {
+      minChars: MIN_PROMPT_CHARS,
+      tooShortMessage: "Write a short story before generating a video.",
+    });
 
     const rawSources = Array.isArray(request.data?.sourceMediaUrls)
       ? (request.data.sourceMediaUrls as unknown[])

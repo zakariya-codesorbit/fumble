@@ -14,6 +14,7 @@ import 'package:fumble/services/location/fumble_location_service.dart';
 import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/speech/voice_memory_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
+import 'package:fumble/utils/ai_prompt_validator.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
@@ -236,8 +237,14 @@ class _HalfFumbleDetailScreenState
     if (_generatingImage || _saving) return;
     if (!await NetworkGuard.ensureOnline()) return;
     final memory = _note.text.trim();
-    if (memory.length < 8) {
-      showAppToast(AppConstant.aiImageGenerateNeedMemory, isError: true);
+    final memoryIssue = AiPromptValidator.validate(memory);
+    if (memoryIssue != null) {
+      showAppToast(
+        memoryIssue == AiPromptIssue.tooShort
+            ? AppConstant.aiImageGenerateNeedMemory
+            : AppConstant.aiPromptNeedMeaningful,
+        isError: true,
+      );
       setState(() => _aiTab = ConnectionAiTab.record);
       return;
     }

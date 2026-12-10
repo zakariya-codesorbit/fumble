@@ -59,6 +59,11 @@ class Wait2AiVideoService {
     if (lower.contains('write a short story')) {
       return AppConstant.wait2NeedPrompt;
     }
+    if (lower.contains('clear description') ||
+        lower.contains('real words') ||
+        lower.contains('random letters')) {
+      return AppConstant.aiPromptNeedMeaningful;
+    }
     if (lower.contains('rejected') || lower.contains('provider')) {
       return AppConstant.aiVideoUnavailable;
     }

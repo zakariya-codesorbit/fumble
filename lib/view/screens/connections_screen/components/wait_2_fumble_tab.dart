@@ -16,6 +16,7 @@ import 'package:fumble/services/ai/wait_2_ai_image_service.dart';
 import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/storage/wait2_media_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
+import 'package:fumble/utils/ai_prompt_validator.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
@@ -149,8 +150,14 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
     if (_generating || _uploading) return;
     if (!await NetworkGuard.ensureOnline()) return;
     final prompt = _prompt.text.trim();
-    if (prompt.length < 8) {
-      showAppToast(AppConstant.wait2NeedPrompt, isError: true);
+    final promptIssue = AiPromptValidator.validate(prompt);
+    if (promptIssue != null) {
+      showAppToast(
+        promptIssue == AiPromptIssue.tooShort
+            ? AppConstant.wait2NeedPrompt
+            : AppConstant.aiPromptNeedMeaningful,
+        isError: true,
+      );
       return;
     }
 
@@ -185,8 +192,7 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
         if (!mounted) return;
         showAppToast(AppConstant.wait2ImageReady);
         if (result.outputImageUrl != null) {
-          // ignore: unawaited_futures
-          // preview via stream
+          // preview via stream after invalidate below
         }
       } else {
         final result = await ref
@@ -197,10 +203,11 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
         debugPrint('[Wait2] video ready ${result.outputVideoUrl}');
       }
 
-      ref.invalidate(currentUserProfileProvider);
-      ref.invalidate(wait2CreationsProvider);
+      // Dismiss gen overlay first so it never stacks on the video init spinner.
       if (mounted) {
         setState(() {
+          _generating = false;
+          _uploading = false;
           _pickedImages.clear();
           _resultIndex = 0;
         });
@@ -208,6 +215,8 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
           _resultPageController.jumpToPage(0);
         }
       }
+      ref.invalidate(currentUserProfileProvider);
+      ref.invalidate(wait2CreationsProvider);
     } on Wait2AiException catch (e) {
       if (mounted) showAppToast(e.message, isError: true);
     } on Wait2MediaException catch (e) {
@@ -222,7 +231,7 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
         );
       }
     } finally {
-      if (mounted) {
+      if (mounted && (_generating || _uploading)) {
         setState(() {
           _generating = false;
           _uploading = false;
@@ -459,147 +468,259 @@ class _TypeItCard extends StatelessWidget {
   final bool isVoiceStarting;
   final bool enabled;
 
+  bool _hasAny(String text, List<String> needles) {
+    final lower = text.toLowerCase();
+    return needles.any(lower.contains);
+  }
+
+  /// Word-ish match so short tokens like "me" / "us" don't hit "time" / "just".
+  bool _hasWord(String text, List<String> words) {
+    final lower = ' ${text.toLowerCase()} ';
+    return words.any((w) => lower.contains(' ${w.toLowerCase()} '));
+  }
+
+  int _wordCount(String value) {
+    return value
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .length;
+  }
+
   @override
   Widget build(BuildContext context) {
     // Base44: rounded-xl border border-[#D9A52A]/25 bg-black/40 p-3
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.40),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppColors.primaryMuted.withValues(alpha: 0.25),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppConstant.wait2TypeItOrSayIt.toText(
-            color: AppColors.primaryMuted,
-            fontSize: 10,
-            fontWeight: AppStyle.w700,
-            letterSpacing: 1.6,
-          ),
-          4.height,
-          AppConstant.wait2ThreeThingsHint.toText(
-            color: AppColors.textSecondary,
-            fontSize: 11,
-            fontWeight: AppStyle.w400,
-            lineHeight: 1.4,
-            maxLine: 3,
-          ),
-          8.height,
-          // Base44: grid grid-cols-1 gap-1.5 — full-width stacked rows.
-          const Column(
-            children: [
-              _ChecklistRow(label: AppConstant.wait2WhereTheyAre),
-              SizedBox(height: 6),
-              _ChecklistRow(label: AppConstant.wait2WhosIncluded),
-              SizedBox(height: 6),
-              _ChecklistRow(label: AppConstant.wait2WhatYouAreDoing),
-            ],
-          ),
-          8.height,
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: promptController,
-                  enabled: enabled,
-                  minLines: 4,
-                  maxLines: 6,
-                  cursorColor: AppColors.primary,
-                  onChanged: onPromptChanged,
-                  inputFormatters: [LengthLimitingTextInputFormatter(400)],
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: AppStyle.w400,
-                    color: AppColors.textPrimary,
-                    fontFamily: AppStyle.fontFamily,
-                    fontFamilyFallback: AppStyle.fontFamilyFallback,
-                    height: 1.4,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: AppConstant.wait2PromptHint,
-                    hintStyle: TextStyle(
-                      fontSize: 14,
-                      fontWeight: AppStyle.w400,
-                      color: AppColors.textDisabled,
-                      fontFamily: AppStyle.fontFamily,
-                      fontFamilyFallback: AppStyle.fontFamilyFallback,
-                      height: 1.4,
-                    ),
-                    filled: true,
-                    fillColor: AppColors.background.withValues(alpha: 0.40),
-                    contentPadding: const EdgeInsets.all(12),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: AppColors.primary.withValues(alpha: 0.20),
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: AppColors.primary.withValues(alpha: 0.45),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              8.width,
-              MemoryMicButton(
-                isListening: isListening,
-                isStarting: isVoiceStarting,
-                onTap: (isListening || enabled) ? onRecordTap : null,
-              ),
-            ],
-          ),
-          4.height,
-          Align(
-            alignment: Alignment.centerRight,
-            child: AppConstant.wait2WordCount(wordCount).toText(
-              color: AppColors.textSecondary.withValues(alpha: 0.70),
-              fontSize: 10,
-              fontWeight: AppStyle.w400,
+    return AnimatedBuilder(
+      animation: promptController,
+      builder: (context, _) {
+        // Same approach as Full Fumble memory checks: local keyword heuristics
+        // (not a live AI call) so each cue can light up as the prompt is typed.
+        final text = promptController.text;
+        final words = _wordCount(text);
+        final whereDone = words >= 2 ||
+            _hasAny(text, const [
+              ' in ',
+              ' at ',
+              ' near ',
+              'from ',
+              'italy',
+              'paris',
+              'london',
+              'city',
+              'street',
+              'beach',
+              'hotel',
+              'cafe',
+              'restaurant',
+              'park',
+              'home',
+              'office',
+              'trip',
+              'abroad',
+              'airport',
+              'bar',
+              'club',
+            ]);
+        final whoDone = _hasWord(text, const [
+              'me',
+              'myself',
+              'alone',
+              'us',
+              'we',
+              'friend',
+              'friends',
+              'partner',
+              'family',
+              'girlfriend',
+              'boyfriend',
+              'wife',
+              'husband',
+              'people',
+            ]) ||
+            _hasAny(text, const [
+              'just me',
+              'with my',
+              'with a',
+              'on screen',
+            ]);
+        final whatDone = _hasAny(text, const [
+          'doing',
+          'sightseeing',
+          'exploring',
+          'walking',
+          'eating',
+          'drinking',
+          'dancing',
+          'shopping',
+          'hanging',
+          'enjoying',
+          'visiting',
+          'working',
+          'playing',
+          'traveling',
+          'travelling',
+          'chilling',
+          'celebrating',
+          'meeting',
+          'talking',
+        ]);
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.background.withValues(alpha: 0.40),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.primaryMuted.withValues(alpha: 0.25),
             ),
           ),
-        ],
-      ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppConstant.wait2TypeItOrSayIt.toText(
+                color: AppColors.primaryMuted,
+                fontSize: 10,
+                fontWeight: AppStyle.w700,
+                letterSpacing: 1.6,
+              ),
+              4.height,
+              AppConstant.wait2ThreeThingsHint.toText(
+                color: AppColors.textSecondary,
+                fontSize: 11,
+                fontWeight: AppStyle.w400,
+                lineHeight: 1.4,
+                maxLine: 3,
+              ),
+              8.height,
+              // Base44: grid grid-cols-1 gap-1.5 — full-width stacked rows.
+              Column(
+                children: [
+                  _ChecklistRow(
+                    label: AppConstant.wait2WhereTheyAre,
+                    done: whereDone,
+                  ),
+                  const SizedBox(height: 6),
+                  _ChecklistRow(
+                    label: AppConstant.wait2WhosIncluded,
+                    done: whoDone,
+                  ),
+                  const SizedBox(height: 6),
+                  _ChecklistRow(
+                    label: AppConstant.wait2WhatYouAreDoing,
+                    done: whatDone,
+                  ),
+                ],
+              ),
+              8.height,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: promptController,
+                      enabled: enabled,
+                      minLines: 4,
+                      maxLines: 6,
+                      cursorColor: AppColors.primary,
+                      onChanged: onPromptChanged,
+                      inputFormatters: [LengthLimitingTextInputFormatter(400)],
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: AppStyle.w400,
+                        color: AppColors.textPrimary,
+                        fontFamily: AppStyle.fontFamily,
+                        fontFamilyFallback: AppStyle.fontFamilyFallback,
+                        height: 1.4,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: AppConstant.wait2PromptHint,
+                        hintStyle: TextStyle(
+                          fontSize: 14,
+                          fontWeight: AppStyle.w400,
+                          color: AppColors.textDisabled,
+                          fontFamily: AppStyle.fontFamily,
+                          fontFamilyFallback: AppStyle.fontFamilyFallback,
+                          height: 1.4,
+                        ),
+                        filled: true,
+                        fillColor: AppColors.background.withValues(alpha: 0.40),
+                        contentPadding: const EdgeInsets.all(12),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: AppColors.primary.withValues(alpha: 0.20),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: AppColors.primary.withValues(alpha: 0.45),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  8.width,
+                  MemoryMicButton(
+                    isListening: isListening,
+                    isStarting: isVoiceStarting,
+                    onTap: (isListening || enabled) ? onRecordTap : null,
+                  ),
+                ],
+              ),
+              4.height,
+              Align(
+                alignment: Alignment.centerRight,
+                child: AppConstant.wait2WordCount(wordCount).toText(
+                  color: AppColors.textSecondary.withValues(alpha: 0.70),
+                  fontSize: 10,
+                  fontWeight: AppStyle.w400,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
 class _ChecklistRow extends StatelessWidget {
-  const _ChecklistRow({required this.label});
+  const _ChecklistRow({required this.label, this.done = false});
 
   final String label;
+  final bool done;
 
   @override
   Widget build(BuildContext context) {
-    // Base44: full-width row, border-[#D9A52A]/40, check text-white/20
+    // Match Full Fumble memory checklist: emerald when done.
+    final border = done
+        ? const Color(0xFF10B981).withValues(alpha: 0.60)
+        : AppColors.primaryMuted.withValues(alpha: 0.40);
+    final bg = done
+        ? const Color(0xFF10B981).withValues(alpha: 0.10)
+        : AppColors.clear;
+    final check = done
+        ? const Color(0xFF34D399)
+        : AppColors.textPrimary.withValues(alpha: 0.20);
+    final labelColor = done ? AppColors.textPrimary : AppColors.textSecondary;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
+        color: bg,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: AppColors.primaryMuted.withValues(alpha: 0.40),
-        ),
+        border: Border.all(color: border),
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.check_rounded,
-            size: 12,
-            color: AppColors.textPrimary.withValues(alpha: 0.20),
-          ),
+          Icon(Icons.check_rounded, size: 12, color: check),
           6.width,
           Expanded(
             child: label.toText(
-              color: AppColors.textSecondary,
+              color: labelColor,
               fontSize: 10,
               fontWeight: AppStyle.w600,
               letterSpacing: 0.6,
@@ -827,9 +948,10 @@ class _Wait2CreationsPreview extends StatelessWidget {
                                   : isAiImageMode
                                   ? AppConstant.aiImageGeneratingMessages
                                   : AppConstant.aiVideoGeneratingMessages,
+                              // Video: ring-only — no camera glyph under/inside loader.
                               icon: isAiImageMode
                                   ? AppIcons.autoAwesome
-                                  : AppIcons.videocam,
+                                  : null,
                             )
                           : pageCount == 0
                           ? Center(

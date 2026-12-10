@@ -289,6 +289,8 @@ abstract final class AppConstant {
   static const String aiComingSoon = 'AI generation is coming soon.';
   static const String aiImageGenerateNeedMemory =
       'Record a memory before generating an AI image.';
+  static const String aiPromptNeedMeaningful =
+      'Enter a clear description with real words before generating. Random letters or numbers will not work.';
   static const String halfFumbleAiNeedProfilePhoto =
       'Add your profile photo before generating a Half Fumble AI image.';
   static const String aiImageLockedToast =

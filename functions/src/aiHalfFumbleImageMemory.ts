@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "crypto";
 import { falKey, IMAGE_GENERATION_TOKEN_COST } from "./aiImageMemory";
+import { assertMeaningfulAiPrompt } from "./aiPromptValidation";
 
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
@@ -399,13 +400,9 @@ export const generateHalfFumbleAiImageMemory = onCall(
     const composeMode = resolveHalfImageComposeMode(mode);
 
     const half = await assertHalfFumbleOwner(uid, halfFumbleId);
-    const memory = String(half.personalNote ?? "").trim();
-    if (memory.length < 8) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Record a memory before generating an AI image."
-      );
-    }
+    const memory = assertMeaningfulAiPrompt(half.personalNote, {
+      tooShortMessage: "Record a memory before generating an AI image.",
+    });
 
     const ownerSnap = await db.collection("users").doc(uid).get();
     if (!ownerSnap.exists) {

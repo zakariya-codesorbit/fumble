@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { randomUUID } from "crypto";
+import { assertMeaningfulAiPrompt } from "./aiPromptValidation";
 
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
@@ -399,13 +400,9 @@ export const generateAiImageMemory = onCall(
     const extraHint = String(request.data?.extraHint ?? "").trim().slice(0, 500);
 
     const connection = await assertConnectionAccess(uid, peerUid);
-    const memory = String(connection.note ?? "").trim();
-    if (memory.length < 8) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Record a memory before generating an AI image."
-      );
-    }
+    const memory = assertMeaningfulAiPrompt(connection.note, {
+      tooShortMessage: "Record a memory before generating an AI image.",
+    });
 
     const ownerSnap = await db.collection("users").doc(uid).get();
     if (!ownerSnap.exists) {

@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "crypto";
 import { falKey } from "./aiImageMemory";
+import { assertMeaningfulAiPrompt } from "./aiPromptValidation";
 import {
   buildSpokenDialogueLine,
   ensureOwnerKlingVoiceId,
@@ -501,13 +502,9 @@ export const generateAiVideoMemory = onCall(
     }
 
     const connection = await assertConnectionAccess(uid, peerUid);
-    const memory = String(connection.note ?? "").trim();
-    if (memory.length < 8) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Record a memory before generating an AI video."
-      );
-    }
+    const memory = assertMeaningfulAiPrompt(connection.note, {
+      tooShortMessage: "Record a memory before generating an AI video.",
+    });
 
     const lockedImageUrl = String(connection.aiImageUrl ?? "").trim();
     if (!isHttpUrl(lockedImageUrl)) {

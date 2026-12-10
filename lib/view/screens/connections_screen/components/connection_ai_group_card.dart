@@ -754,9 +754,10 @@ class _AiVideoPanel extends StatelessWidget {
               Positioned.fill(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(11),
-                  child: AiImageGeneratingOverlay(
+                  child: const AiImageGeneratingOverlay(
                     messages: AppConstant.aiVideoGeneratingMessages,
-                    icon: AppIcons.videocam,
+                    // Ring-only — camera icon under/inside the loader looks overlapping.
+                    icon: null,
                   ),
                 ),
               ),

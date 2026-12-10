@@ -21,7 +21,10 @@ class AiImageGeneratingOverlay extends StatefulWidget {
   });
 
   final List<String>? messages;
-  final IconData icon;
+
+  /// Center glyph inside the spinner ring. Pass `null` for video wait states
+  /// so a camera icon does not read as a second overlapping loader.
+  final IconData? icon;
 
   @override
   State<AiImageGeneratingOverlay> createState() =>
@@ -116,13 +119,14 @@ class _AiImageGeneratingOverlayState extends State<AiImageGeneratingOverlay>
                               ),
                             ),
                           ),
-                          Icon(
-                            widget.icon,
-                            size: iconSize,
-                            color: AppColors.primary.withValues(
-                              alpha: 0.75 + (_pulse.value * 0.25),
+                          if (widget.icon != null)
+                            Icon(
+                              widget.icon,
+                              size: iconSize,
+                              color: AppColors.primary.withValues(
+                                alpha: 0.75 + (_pulse.value * 0.25),
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
