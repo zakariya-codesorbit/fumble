@@ -177,7 +177,6 @@ class ConnectionAiGroupCard extends StatelessWidget {
               ),
               ConnectionAiTab.video => _AiVideoPanel(
                 noteController: noteController,
-                imageUrl: aiImageUrl,
                 videoUrl: aiVideoUrl,
                 isGenerating: isGeneratingVideo,
                 onRegenerateTap: onRegenerateVideoTap,
@@ -560,6 +559,8 @@ class _AiGenerationPanel extends StatelessWidget {
             _AiMediaFrame(
               imageUrl: imageUrl,
               aspectRatio: 16 / 10,
+              // Hide sparkle placeholder under the loader — it reads as overlap.
+              hidePlaceholder: busy,
               onTap: hasImage && !busy
                   ? () => showAiImageFullView(
                         context: context,
@@ -690,14 +691,12 @@ class _MemorySubjectChip extends StatelessWidget {
 class _AiVideoPanel extends StatelessWidget {
   const _AiVideoPanel({
     required this.noteController,
-    this.imageUrl,
     this.videoUrl,
     this.isGenerating = false,
     this.onRegenerateTap,
   });
 
   final TextEditingController noteController;
-  final String? imageUrl;
   final String? videoUrl;
   final bool isGenerating;
   final VoidCallback? onRegenerateTap;
@@ -730,19 +729,24 @@ class _AiVideoPanel extends StatelessWidget {
                 child: SizedBox(
                   width: double.infinity,
                   height: AppConstant.fullFumbleVideoPreviewMaxHeight,
-                  child: AiTestVideoPlayer(
-                    key: ValueKey(
-                      videoUrl?.trim() ?? imageUrl?.trim() ?? 'ai-video-empty',
-                    ),
-                    url: videoUrl,
-                    posterImageUrl: imageUrl,
-                    aspectRatio: AppConstant.fullFumbleVideoAspectRatio,
-                    fillsParent: true,
-                    fit: BoxFit.contain,
-                    backgroundColor: AppColors.background,
-                    borderRadius: BorderRadius.zero,
-                    showBorder: false,
-                  ),
+                  // While generating, solid frame only — no poster/empty icon
+                  // under the loader. Empty state uses videocam icon (Wait 2).
+                  child: isGenerating
+                      ? const ColoredBox(color: AppColors.background)
+                      : AiTestVideoPlayer(
+                          key: ValueKey(
+                            videoUrl?.trim().isNotEmpty == true
+                                ? videoUrl!.trim()
+                                : 'ai-video-empty',
+                          ),
+                          url: videoUrl,
+                          aspectRatio: AppConstant.fullFumbleVideoAspectRatio,
+                          fillsParent: true,
+                          fit: BoxFit.contain,
+                          backgroundColor: AppColors.background,
+                          borderRadius: BorderRadius.zero,
+                          showBorder: false,
+                        ),
                 ),
               ),
             ),
@@ -819,16 +823,20 @@ class _AiMediaFrame extends StatelessWidget {
     this.imageUrl,
     this.aspectRatio = 16 / 10,
     this.onTap,
+    this.hidePlaceholder = false,
   });
 
   final String? imageUrl;
   final double aspectRatio;
   final VoidCallback? onTap;
 
+  /// When true (e.g. generating overlay), skip empty-state / error icons.
+  final bool hidePlaceholder;
+
   @override
   Widget build(BuildContext context) {
     final url = imageUrl?.trim() ?? '';
-    final hasNetwork = url.isNotEmpty;
+    final hasNetwork = url.isNotEmpty && !hidePlaceholder;
 
     Widget media;
     if (hasNetwork) {
@@ -842,6 +850,13 @@ class _AiMediaFrame extends StatelessWidget {
             const ColoredBox(color: AppColors.surfaceElevated),
         errorWidget: (_, _, _) => const ColoredBox(
           color: AppColors.surfaceElevated,
+        ),
+      );
+    } else {
+      media = const ColoredBox(color: AppColors.surfaceElevated);
+      if (!hidePlaceholder) {
+        media = const ColoredBox(
+          color: AppColors.surfaceElevated,
           child: Center(
             child: Icon(
               AppIcons.autoAwesome,
@@ -849,15 +864,8 @@ class _AiMediaFrame extends StatelessWidget {
               size: 32,
             ),
           ),
-        ),
-      );
-    } else {
-      media = const ColoredBox(
-        color: AppColors.surfaceElevated,
-        child: Center(
-          child: Icon(AppIcons.autoAwesome, color: AppColors.primary, size: 32),
-        ),
-      );
+        );
+      }
     }
 
     return Material(

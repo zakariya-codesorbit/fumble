@@ -275,6 +275,10 @@ abstract final class AppConstant {
   static const String generate = 'Generate';
   static const String regenerate = 'Regenerate';
   static const String generating = 'Generating…';
+  static const String aiGenerationLeaveTitle = 'Leave while generating?';
+  static const String aiGenerationLeaveBody =
+      'Your AI creation will keep running in the background. You can come back to this profile to see it when it’s ready.';
+  static const String aiGenerationLeaveCta = 'Leave';
   static const String lockImage = 'Lock Image';
   static const String imageLocked = 'Image locked';
   static const String regenerateVideo = 'Regenerate video';

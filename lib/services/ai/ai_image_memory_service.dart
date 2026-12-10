@@ -152,6 +152,7 @@ class AiImageGenerationResult {
     required this.generationId,
     required this.status,
     this.imageUrl,
+    this.storagePath,
     this.tokenCost,
     this.modelId,
     this.locked = false,
@@ -160,6 +161,7 @@ class AiImageGenerationResult {
   final String generationId;
   final String status;
   final String? imageUrl;
+  final String? storagePath;
   final int? tokenCost;
   final String? modelId;
   final bool locked;
@@ -171,6 +173,7 @@ class AiImageGenerationResult {
       generationId: data['generationId'] as String? ?? '',
       status: data['status'] as String? ?? 'failed',
       imageUrl: data['imageUrl'] as String?,
+      storagePath: data['storagePath'] as String?,
       tokenCost: (data['tokenCost'] as num?)?.toInt(),
       modelId: data['modelId'] as String?,
       locked: data['locked'] == true,

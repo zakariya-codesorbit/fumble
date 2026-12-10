@@ -24,6 +24,7 @@ import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_acti
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_moment_card.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/profile_actions.dart';
+import 'package:fumble/view/screens/setting_screen/components/setting_actions.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
@@ -115,8 +116,28 @@ class _ConnectionDetailScreenState
     });
   }
 
-  void _onBack() {
+  bool get _aiBusy =>
+      _generatingImage || _generatingVideo || _lockingImage;
+
+  Future<bool> _confirmLeaveWhileGenerating() async {
+    var confirmed = false;
+    await SettingActions.showConfirmSheet(
+      context: context,
+      title: AppConstant.aiGenerationLeaveTitle,
+      description: AppConstant.aiGenerationLeaveBody,
+      primaryCta: AppConstant.aiGenerationLeaveCta,
+      destructive: false,
+      onPrimaryTap: () => confirmed = true,
+    );
+    return confirmed;
+  }
+
+  Future<void> _onBack() async {
     if (_saving) return;
+    if (_aiBusy) {
+      final leave = await _confirmLeaveWhileGenerating();
+      if (!leave || !mounted) return;
+    }
     if (widget.fromScanPreview) {
       FumblePreviewActions.cancel(ref);
       return;
@@ -251,32 +272,32 @@ class _ConnectionDetailScreenState
       return;
     }
 
+    final videoService = ref.read(aiVideoMemoryServiceProvider);
+    final connections = ref.read(connectionRepositoryProvider);
+    final ownerUid = ref.read(authServiceProvider).currentUser?.uid;
     setState(() {
       _generatingVideo = true;
       _aiTab = ConnectionAiTab.video;
     });
     try {
-      final result = await ref
-          .read(aiVideoMemoryServiceProvider)
-          .generate(peerUid: connection.peerUid);
-      if (!mounted) return;
+      final result = await videoService.generate(peerUid: connection.peerUid);
 
       final videoUrl = result.videoUrl?.trim() ?? '';
       final generationId = result.generationId.trim();
-      final ownerUid = ref.read(authServiceProvider).currentUser?.uid;
       if (ownerUid != null &&
           ownerUid.isNotEmpty &&
           videoUrl.isNotEmpty &&
           generationId.isNotEmpty) {
-        await ref.read(connectionRepositoryProvider).applyLockedAiVideo(
-              ownerUid: ownerUid,
-              peerUid: connection.peerUid,
-              videoUrl: videoUrl,
-              generationId: generationId,
-              storagePath: result.storagePath,
-            );
+        await connections.applyLockedAiVideo(
+          ownerUid: ownerUid,
+          peerUid: connection.peerUid,
+          videoUrl: videoUrl,
+          generationId: generationId,
+          storagePath: result.storagePath,
+        );
       }
 
+      if (!mounted) return;
       setState(() {
         _previewAiVideoUrl = videoUrl.isEmpty ? null : videoUrl;
         _generatingVideo = false;
@@ -315,65 +336,78 @@ class _ConnectionDetailScreenState
       'peerUid=${connection.peerUid} localAiCoins=$localCoins '
       'memoryLen=${memory.length}',
     );
+    // Capture providers before awaits so we can finish lock/local apply
+    // even if the user navigates away mid-generation.
+    final imageService = ref.read(aiImageMemoryServiceProvider);
+    final connections = ref.read(connectionRepositoryProvider);
+    final ownerUid = ref.read(authServiceProvider).currentUser?.uid;
     setState(() {
       _generatingImage = true;
       _lockingImage = false;
     });
     try {
-      final result = await ref
-          .read(aiImageMemoryServiceProvider)
-          .generate(peerUid: connection.peerUid, extraHint: _aiPrompt.text);
-      if (!mounted) return;
+      final result = await imageService.generate(
+        peerUid: connection.peerUid,
+        extraHint: _aiPrompt.text,
+      );
 
       final generationId = result.generationId.trim();
       var imageUrl = result.imageUrl?.trim() ?? '';
-      setState(() {
-        _previewAiImageUrl = imageUrl.isEmpty ? null : imageUrl;
-        _aiTab = ConnectionAiTab.generation;
-        _lockingImage = generationId.isNotEmpty;
-      });
+      var storagePath = result.storagePath;
+      var lockedId = generationId;
 
-      // Auto-lock so Generate / Regenerate does not need a separate Lock tap.
-      if (generationId.isNotEmpty) {
-        final locked = await ref.read(aiImageMemoryServiceProvider).lock(
-              peerUid: connection.peerUid,
-              generationId: generationId,
-            );
-        if (!mounted) return;
-        imageUrl = locked.imageUrl.trim().isNotEmpty
-            ? locked.imageUrl.trim()
-            : imageUrl;
-
-        // Update local SQLite for this peerUid so the connections list banner
-        // reflects the new AI image immediately.
-        final ownerUid = ref.read(authServiceProvider).currentUser?.uid;
-        if (ownerUid != null && ownerUid.isNotEmpty && imageUrl.isNotEmpty) {
-          await ref.read(connectionRepositoryProvider).applyLockedAiImage(
-                ownerUid: ownerUid,
-                peerUid: connection.peerUid,
-                imageUrl: imageUrl,
-                generationId: locked.generationId,
-                storagePath: locked.storagePath,
-              );
-        }
-
+      if (mounted) {
         setState(() {
           _previewAiImageUrl = imageUrl.isEmpty ? null : imageUrl;
-          _lockingImage = false;
-          _generatingImage = false;
-        });
-        showAppToast(AppConstant.aiImageLockedToast);
-      } else {
-        setState(() {
-          _generatingImage = false;
-          _lockingImage = false;
+          _aiTab = ConnectionAiTab.generation;
+          _lockingImage = generationId.isNotEmpty && !result.locked;
         });
       }
 
-      // Refresh profile coins + kick a connections list refresh/sync.
+      // Backend usually auto-locks; still call lock for older deploys /
+      // idempotent refresh, and always write local SQLite.
+      if (generationId.isNotEmpty) {
+        if (!result.locked) {
+          final locked = await imageService.lock(
+            peerUid: connection.peerUid,
+            generationId: generationId,
+          );
+          imageUrl = locked.imageUrl.trim().isNotEmpty
+              ? locked.imageUrl.trim()
+              : imageUrl;
+          storagePath = locked.storagePath ?? storagePath;
+          lockedId = locked.generationId;
+        }
+
+        if (ownerUid != null &&
+            ownerUid.isNotEmpty &&
+            imageUrl.isNotEmpty) {
+          await connections.applyLockedAiImage(
+            ownerUid: ownerUid,
+            peerUid: connection.peerUid,
+            imageUrl: imageUrl,
+            generationId: lockedId,
+            storagePath: storagePath,
+          );
+        }
+      }
+
+      if (!mounted) {
+        // Backend already locked the image; sync picks it up on reopen.
+        return;
+      }
+
+      setState(() {
+        _previewAiImageUrl = imageUrl.isEmpty ? null : imageUrl;
+        _lockingImage = false;
+        _generatingImage = false;
+      });
+      if (imageUrl.isNotEmpty) {
+        showAppToast(AppConstant.aiImageLockedToast);
+      }
       ref.invalidate(currentUserProfileProvider);
       ref.refreshConnectionsLists();
-      if (imageUrl.isNotEmpty && mounted) {
+      if (imageUrl.isNotEmpty) {
         await showAiImageFullView(context: context, imageUrl: imageUrl);
       }
     } on AiImageMemoryException catch (e) {
@@ -446,13 +480,19 @@ class _ConnectionDetailScreenState
     final aiCoins =
         ref.watch(currentUserProfileProvider).valueOrNull?.aiCoins ?? 0;
 
-    return BaseScreenWidget(
+    return PopScope(
+      canPop: !_saving && !_aiBusy,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _onBack();
+      },
+      child: BaseScreenWidget(
       builder: (context) => ScaffoldContent(
         appBar: AppAppBar(
           title: AppConstant.brand,
           brandTitle: true,
           showBack: true,
-          onBack: _saving ? null : _onBack,
+          onBack: _saving ? null : () => unawaited(_onBack()),
           actions: [
             connectionsAsync.maybeWhen(
               data: (connections) {
@@ -694,6 +734,7 @@ class _ConnectionDetailScreenState
           },
         ),
       ),
+    ),
     );
   }
 }

@@ -23,6 +23,7 @@ import 'package:fumble/view/screens/connections_screen/components/connection_det
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_actions.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_moment_card.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
+import 'package:fumble/view/screens/setting_screen/components/setting_actions.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
@@ -272,6 +273,7 @@ class _HalfFumbleDetailScreenState
       }
     }
 
+    final imageService = ref.read(halfFumbleAiImageServiceProvider);
     setState(() {
       _generatingImage = true;
       _aiTab = ConnectionAiTab.generation;
@@ -281,9 +283,11 @@ class _HalfFumbleDetailScreenState
           _memorySubject == ConnectionAiMemorySubject.locationOnly
               ? 'scene'
               : 'self';
-      final result = await ref
-          .read(halfFumbleAiImageServiceProvider)
-          .generate(halfFumbleId: half.id, mode: mode);
+      // Backend auto-locks; finishing after navigate-away still saves.
+      final result = await imageService.generate(
+        halfFumbleId: half.id,
+        mode: mode,
+      );
       if (!mounted) return;
       final imageUrl = result.imageUrl?.trim() ?? '';
       setState(() {
@@ -293,7 +297,7 @@ class _HalfFumbleDetailScreenState
       showAppToast(AppConstant.halfFumbleAiImageLockedToast);
       ref.invalidate(currentUserProfileProvider);
       ref.invalidate(halfFumblesProvider);
-      if (imageUrl.isNotEmpty && mounted) {
+      if (imageUrl.isNotEmpty) {
         await showAiImageFullView(context: context, imageUrl: imageUrl);
       }
     } on AiImageMemoryException catch (e) {
@@ -353,19 +357,49 @@ class _HalfFumbleDetailScreenState
     );
   }
 
+  Future<bool> _confirmLeaveWhileGenerating() async {
+    var confirmed = false;
+    await SettingActions.showConfirmSheet(
+      context: context,
+      title: AppConstant.aiGenerationLeaveTitle,
+      description: AppConstant.aiGenerationLeaveBody,
+      primaryCta: AppConstant.aiGenerationLeaveCta,
+      destructive: false,
+      onPrimaryTap: () => confirmed = true,
+    );
+    return confirmed;
+  }
+
+  Future<void> _onBack() async {
+    if (_saving || _sendingInvite) return;
+    if (_generatingImage) {
+      final leave = await _confirmLeaveWhileGenerating();
+      if (!leave || !mounted) return;
+    }
+    pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final halfAsync = ref.watch(halfFumblesProvider);
     final aiCoins =
         ref.watch(currentUserProfileProvider).valueOrNull?.aiCoins ?? 0;
 
-    return BaseScreenWidget(
+    return PopScope(
+      canPop: !_saving && !_sendingInvite && !_generatingImage,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _onBack();
+      },
+      child: BaseScreenWidget(
       builder: (context) => ScaffoldContent(
         appBar: AppAppBar(
           title: AppConstant.brand,
           brandTitle: true,
           showBack: true,
-          onBack: (_saving || _sendingInvite || _generatingImage) ? null : pop,
+          onBack: (_saving || _sendingInvite)
+              ? null
+              : () => unawaited(_onBack()),
           actions: [
             AiCoinsBadge(count: aiCoins),
           ],
@@ -550,6 +584,7 @@ class _HalfFumbleDetailScreenState
           },
         ),
       ),
+    ),
     );
   }
 }

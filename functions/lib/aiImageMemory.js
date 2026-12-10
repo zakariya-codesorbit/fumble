@@ -442,10 +442,19 @@ exports.generateAiImageMemory = (0, https_1.onCall)({
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
             completedAt: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
+        // Auto-lock onto both connection docs so navigating away mid-request
+        // still saves the image (and spends the credit for a finished result).
+        const locked = await lockSucceededGeneration({
+            uid,
+            peerUid,
+            generationId,
+        });
         return {
             generationId,
             status: "succeeded",
-            imageUrl: stored.downloadUrl,
+            imageUrl: locked.imageUrl,
+            storagePath: locked.storagePath,
+            locked: true,
             tokenCost: exports.IMAGE_GENERATION_TOKEN_COST,
             modelId: FAL_MODEL_ID,
         };

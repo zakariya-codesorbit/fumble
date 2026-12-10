@@ -77,7 +77,7 @@ abstract final class SettingActions {
                 color: AppColors.textSecondary,
                 fontSize: 13,
                 fontWeight: AppStyle.w500,
-                maxLine: 4,
+                maxLine: 6,
               ),
               if (body != null) ...[16.height, body],
               25.height,
