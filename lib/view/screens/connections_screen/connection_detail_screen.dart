@@ -35,9 +35,17 @@ import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/profile/profile_card.dart';
 
 class ConnectionDetailScreen extends ConsumerStatefulWidget {
-  const ConnectionDetailScreen({super.key, required this.peerUid});
+  const ConnectionDetailScreen({
+    super.key,
+    required this.peerUid,
+    this.fromScanPreview = false,
+  });
 
   final String peerUid;
+
+  /// When true (post-QR scan), back cancels the fumble session and we seed
+  /// scanner meeting place + offer add-to-contacts like the old preview.
+  final bool fromScanPreview;
 
   @override
   ConsumerState<ConnectionDetailScreen> createState() =>
@@ -84,7 +92,35 @@ class _ConnectionDetailScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_loadPublicExtras());
+      if (widget.fromScanPreview) {
+        unawaited(_seedScanMeetingPlace());
+      }
     });
+  }
+
+  Future<void> _seedScanMeetingPlace() async {
+    if (_locationSeeded || !mounted) return;
+    final codes = ref.read(fumbleCodeRepositoryProvider);
+    final resolved = await FumblePreviewActions.resolveMeetingPlaceForPreview(
+      peerUid: widget.peerUid,
+      codes: codes,
+    );
+    if (!mounted || _locationSeeded) return;
+    final place = resolved.label?.trim() ?? '';
+    if (place.isEmpty) return;
+    setState(() {
+      _location.text = place;
+      _locationSeeded = true;
+    });
+  }
+
+  void _onBack() {
+    if (_saving) return;
+    if (widget.fromScanPreview) {
+      FumblePreviewActions.cancel(ref);
+      return;
+    }
+    pop();
   }
 
   @override
@@ -413,7 +449,7 @@ class _ConnectionDetailScreenState
           title: AppConstant.brand,
           brandTitle: true,
           showBack: true,
-          onBack: _saving ? null : pop,
+          onBack: _saving ? null : _onBack,
           actions: [
             connectionsAsync.maybeWhen(
               data: (connections) {

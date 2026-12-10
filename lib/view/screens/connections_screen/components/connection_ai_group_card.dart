@@ -30,6 +30,7 @@ class ConnectionAiGroupCard extends StatelessWidget {
     required this.noteEnabled,
     this.aiImageUrl,
     this.aiVideoUrl,
+    this.showImageTab = true,
     this.showVideoTab = true,
     this.showWhosInMemory = false,
     this.memorySubject = ConnectionAiMemorySubject.includeYourself,
@@ -60,7 +61,10 @@ class ConnectionAiGroupCard extends StatelessWidget {
   final String? aiImageUrl;
   final String? aiVideoUrl;
 
-  /// When false (Half Fumble detail), only Record Memory + AI Image Memory.
+  /// When false, hides AI Image Memory tab (e.g. scan preview).
+  final bool showImageTab;
+
+  /// When false (Half Fumble detail), hides AI Video Memory tab.
   final bool showVideoTab;
 
   /// Half Fumble Base44: Include yourself / Location only.
@@ -89,9 +93,11 @@ class ConnectionAiGroupCard extends StatelessWidget {
   /// True while mic permissions / STT init is in progress (spinner).
   final bool isVoiceStarting;
 
-  List<ConnectionAiTab> get _tabs => showVideoTab
-      ? ConnectionAiTab.values
-      : const [ConnectionAiTab.record, ConnectionAiTab.generation];
+  List<ConnectionAiTab> get _tabs => [
+        ConnectionAiTab.record,
+        if (showImageTab) ConnectionAiTab.generation,
+        if (showVideoTab) ConnectionAiTab.video,
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -111,33 +117,34 @@ class ConnectionAiGroupCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Base44: grid border-b border-white/10 grid-cols-3
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: AppColors.textPrimary.withValues(alpha: 0.10),
+          // Base44: grid border-b border-white/10 — omit when only Record Memory.
+          if (_tabs.length > 1)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: AppColors.textPrimary.withValues(alpha: 0.10),
+                  ),
                 ),
               ),
-            ),
-            child: Row(
-              children: [
-                for (final entry in _tabs)
-                  Expanded(
-                    child: _AiTabChip(
-                      label: switch (entry) {
-                        // Base44 wraps each tab title onto two lines.
-                        ConnectionAiTab.record => 'RECORD\nMEMORY',
-                        ConnectionAiTab.generation => 'AI IMAGE\nMEMORY',
-                        ConnectionAiTab.video => 'AI VIDEO\nMEMORY',
-                      },
-                      selected: activeTab == entry,
-                      onTap: () => onTabChanged(entry),
+              child: Row(
+                children: [
+                  for (final entry in _tabs)
+                    Expanded(
+                      child: _AiTabChip(
+                        label: switch (entry) {
+                          // Base44 wraps each tab title onto two lines.
+                          ConnectionAiTab.record => 'RECORD\nMEMORY',
+                          ConnectionAiTab.generation => 'AI IMAGE\nMEMORY',
+                          ConnectionAiTab.video => 'AI VIDEO\nMEMORY',
+                        },
+                        selected: activeTab == entry,
+                        onTap: () => onTabChanged(entry),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: switch (activeTab) {

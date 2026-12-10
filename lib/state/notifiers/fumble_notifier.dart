@@ -239,6 +239,7 @@ class FumbleNotifier extends Notifier<FumbleState> {
       unawaited(AnalyticsService.instance.logFumbleConfirmed());
       unawaited(AnalyticsService.instance.logConnectionCreated());
       state = state.copyWith(isConnecting: false, connectionSaved: true);
+      ref.refreshConnectionsLists();
     } catch (_) {
       if (state.preview?.peerUid == preview.peerUid) {
         state = state.copyWith(isConnecting: false);
