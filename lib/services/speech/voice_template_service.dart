@@ -254,6 +254,9 @@ class VoiceTemplateService {
     if (uid == null || uid.isEmpty) {
       throw VoiceTemplateException(AppConstant.pleaseSignInAgain);
     }
+    if (!await file.exists()) {
+      throw VoiceTemplateException(AppConstant.voiceUploadFailed);
+    }
     final ext = p.extension(file.path).toLowerCase();
     final name = ext == '.wav' ? 'template.wav' : 'template.m4a';
     final contentType = ext == '.wav' ? 'audio/wav' : 'audio/mp4';
@@ -263,14 +266,25 @@ class VoiceTemplateService {
         .child(uid)
         .child('voice')
         .child(name);
-    await ref.putFile(
-      file,
-      SettableMetadata(
-        contentType: contentType,
-        customMetadata: {'purpose': 'voiceTemplate'},
-      ),
-    );
-    return ref.getDownloadURL();
+    try {
+      await ref.putFile(
+        file,
+        SettableMetadata(
+          contentType: contentType,
+          customMetadata: {'purpose': 'voiceTemplate'},
+        ),
+      );
+      return await ref.getDownloadURL();
+    } on FirebaseException catch (e) {
+      debugPrint(
+        '[VoiceTemplate] upload FirebaseException '
+        'code=${e.code} message=${e.message}',
+      );
+      throw VoiceTemplateException(_mapUploadError(e));
+    } catch (e, st) {
+      debugPrint('[VoiceTemplate] upload failed: $e\n$st');
+      throw VoiceTemplateException(AppConstant.voiceUploadFailed);
+    }
   }
 
   Future<VoiceCloneResult> cloneUploadedSample({
@@ -308,12 +322,29 @@ class VoiceTemplateService {
     }
   }
 
+  String _mapUploadError(FirebaseException e) {
+    final msg = (e.message ?? '').trim();
+    return switch (e.code) {
+      'unauthorized' || 'permission-denied' => AppConstant.voiceUploadDenied,
+      'canceled' => AppConstant.voiceUploadCanceled,
+      'object-not-found' => AppConstant.voiceUploadFailed,
+      'retry-limit-exceeded' || 'unknown' => AppConstant.voiceUploadNetwork,
+      _ => msg.isNotEmpty ? msg : AppConstant.voiceUploadFailed,
+    };
+  }
+
   String _mapCloneError(FirebaseFunctionsException e) {
     final msg = (e.message ?? '').trim();
     return switch (e.code) {
       'failed-precondition' when msg.isNotEmpty => msg,
-      'resource-exhausted' => AppConstant.notEnoughAiCoins,
+      'invalid-argument' when msg.isNotEmpty => msg,
+      'permission-denied' when msg.isNotEmpty => msg,
+      'resource-exhausted' =>
+        msg.isNotEmpty ? msg : AppConstant.notEnoughAiCoins,
       'unauthenticated' => AppConstant.pleaseSignInAgain,
+      'not-found' => AppConstant.voiceCloneUnavailable,
+      'unavailable' || 'internal' =>
+        msg.isNotEmpty ? msg : AppConstant.voiceCloneFailed,
       'deadline-exceeded' => AppConstant.voiceCloneTimeout,
       _ => msg.isNotEmpty ? msg : AppConstant.voiceCloneFailed,
     };

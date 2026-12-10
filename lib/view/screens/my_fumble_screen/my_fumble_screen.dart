@@ -362,7 +362,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
         e.message.isNotEmpty ? e.message : AppConstant.voiceSaveFailed,
         isError: true,
       );
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('[Voice] save failed: $e\n$st');
       if (!mounted) return;
       setState(() => _savingVoice = false);
       showAppToast(AppConstant.voiceSaveFailed, isError: true);

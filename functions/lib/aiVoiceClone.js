@@ -60,13 +60,22 @@ function isHttpUrl(value) {
 }
 function assertOwnedVoiceUrl(uid, url) {
     if (!isHttpUrl(url)) {
-        throw new https_1.HttpsError("invalid-argument", "Invalid voice sample URL.");
+        throw new https_1.HttpsError("invalid-argument", "That voice upload looks invalid. Record again and save.");
     }
     const cleaned = url.trim();
-    const enc = encodeURIComponent(`users/${uid}/voice/`);
+    let decoded = cleaned;
+    try {
+        decoded = decodeURIComponent(cleaned);
+    }
+    catch {
+        // keep original
+    }
     const plain = `users/${uid}/voice/`;
-    if (!cleaned.includes(enc) && !cleaned.includes(plain)) {
-        throw new https_1.HttpsError("permission-denied", "Voice sample must belong to your account uploads.");
+    const enc = encodeURIComponent(plain);
+    if (!cleaned.includes(enc) &&
+        !cleaned.includes(plain) &&
+        !decoded.includes(plain)) {
+        throw new https_1.HttpsError("permission-denied", "Voice sample must belong to your account uploads. Record again and save.");
     }
     return cleaned;
 }
@@ -179,7 +188,7 @@ exports.cloneVoiceTemplate = (0, https_1.onCall)({
         const hasAiCoinsField = rawCoins !== undefined && rawCoins !== null;
         const coins = hasAiCoinsField ? Number(rawCoins) : 100;
         if (!Number.isFinite(coins) || coins < VOICE_CLONE_TOKEN_COST) {
-            throw new https_1.HttpsError("failed-precondition", `Not enough AI coins for voice cloning. balance=${Number.isFinite(coins) ? coins : 0} cost=${VOICE_CLONE_TOKEN_COST}`);
+            throw new https_1.HttpsError("resource-exhausted", "Not enough AI coins to save your voice. Earn or buy more, then try again.");
         }
         tx.update(userRef, {
             aiCoins: coins - VOICE_CLONE_TOKEN_COST,
@@ -194,25 +203,42 @@ exports.cloneVoiceTemplate = (0, https_1.onCall)({
             audioUrl: sampleUrl,
             previewText,
         });
-        // Kling voice_id is what Full / Wait 2 video elements need.
-        const klingVoiceId = await (0, voiceDialogue_1.createKlingVoiceFromSample)({
-            apiKey,
-            voiceUrl: sampleUrl,
-        });
+        // Kling voice_id powers Full / Wait 2 video speech. Best-effort so a
+        // Kling outage does not block saving the MiniMax template (video can
+        // create the Kling id later from the stored sample).
+        let klingVoiceId = null;
+        try {
+            klingVoiceId = await (0, voiceDialogue_1.createKlingVoiceFromSample)({
+                apiKey,
+                voiceUrl: sampleUrl,
+            });
+        }
+        catch (klingError) {
+            console.warn("cloneVoiceTemplate: Kling create-voice failed; saving MiniMax clone", klingError);
+        }
         let voicePreviewUrl = null;
         if (fal.previewAudioUrl) {
-            const stored = await copyRemoteAudioToStorage({
-                sourceUrl: fal.previewAudioUrl,
-                storagePath: `users/${uid}/voice/preview.mp3`,
-            });
-            voicePreviewUrl = stored.downloadUrl;
+            try {
+                const stored = await copyRemoteAudioToStorage({
+                    sourceUrl: fal.previewAudioUrl,
+                    storagePath: `users/${uid}/voice/preview.mp3`,
+                });
+                voicePreviewUrl = stored.downloadUrl;
+            }
+            catch (previewError) {
+                console.warn("cloneVoiceTemplate: preview copy failed; continuing", previewError);
+            }
         }
         await userRef.set({
             voiceSampleUrl: sampleUrl,
             voiceCloneId: fal.voiceId,
-            klingVoiceId,
-            klingVoiceModelId: "fal-ai/kling-video/create-voice",
-            klingVoiceUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            ...(klingVoiceId
+                ? {
+                    klingVoiceId,
+                    klingVoiceModelId: "fal-ai/kling-video/create-voice",
+                    klingVoiceUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+                }
+                : {}),
             voicePreviewUrl,
             voiceCloneReady: true,
             voiceCloneStatus: "succeeded",

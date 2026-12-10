@@ -87,6 +87,16 @@ abstract final class AppConstant {
   static const String voiceDownloadFailed = 'Couldn’t download this audio.';
   static const String voiceSaveFailed =
       'Could not save that voice note. Try again.';
+  static const String voiceUploadFailed =
+      'Couldn’t upload your recording. Check your connection and try again.';
+  static const String voiceUploadDenied =
+      'Fumble couldn’t upload your voice. Sign in again or check Storage permissions.';
+  static const String voiceUploadCanceled =
+      'Voice upload was canceled. Tap Save voice to try again.';
+  static const String voiceUploadNetwork =
+      'Upload failed due to a network issue. Try again on a stable connection.';
+  static const String voiceCloneUnavailable =
+      'Voice saving isn’t available right now. Please try again in a moment.';
   static const String voiceReviewHint =
       'Saving stores this recording as your voice file for every dialogue video.';
   static String voiceSecondsRecorded(int seconds) =>

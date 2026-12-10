@@ -28,15 +28,28 @@ function isHttpUrl(value: unknown): value is string {
 
 function assertOwnedVoiceUrl(uid: string, url: string): string {
   if (!isHttpUrl(url)) {
-    throw new HttpsError("invalid-argument", "Invalid voice sample URL.");
+    throw new HttpsError(
+      "invalid-argument",
+      "That voice upload looks invalid. Record again and save."
+    );
   }
   const cleaned = url.trim();
-  const enc = encodeURIComponent(`users/${uid}/voice/`);
+  let decoded = cleaned;
+  try {
+    decoded = decodeURIComponent(cleaned);
+  } catch {
+    // keep original
+  }
   const plain = `users/${uid}/voice/`;
-  if (!cleaned.includes(enc) && !cleaned.includes(plain)) {
+  const enc = encodeURIComponent(plain);
+  if (
+    !cleaned.includes(enc) &&
+    !cleaned.includes(plain) &&
+    !decoded.includes(plain)
+  ) {
     throw new HttpsError(
       "permission-denied",
-      "Voice sample must belong to your account uploads."
+      "Voice sample must belong to your account uploads. Record again and save."
     );
   }
   return cleaned;
@@ -187,8 +200,8 @@ export const cloneVoiceTemplate = onCall(
       const coins = hasAiCoinsField ? Number(rawCoins) : 100;
       if (!Number.isFinite(coins) || coins < VOICE_CLONE_TOKEN_COST) {
         throw new HttpsError(
-          "failed-precondition",
-          `Not enough AI coins for voice cloning. balance=${Number.isFinite(coins) ? coins : 0} cost=${VOICE_CLONE_TOKEN_COST}`
+          "resource-exhausted",
+          "Not enough AI coins to save your voice. Earn or buy more, then try again."
         );
       }
       tx.update(userRef, {
@@ -206,28 +219,50 @@ export const cloneVoiceTemplate = onCall(
         previewText,
       });
 
-      // Kling voice_id is what Full / Wait 2 video elements need.
-      const klingVoiceId = await createKlingVoiceFromSample({
-        apiKey,
-        voiceUrl: sampleUrl,
-      });
+      // Kling voice_id powers Full / Wait 2 video speech. Best-effort so a
+      // Kling outage does not block saving the MiniMax template (video can
+      // create the Kling id later from the stored sample).
+      let klingVoiceId: string | null = null;
+      try {
+        klingVoiceId = await createKlingVoiceFromSample({
+          apiKey,
+          voiceUrl: sampleUrl,
+        });
+      } catch (klingError) {
+        console.warn(
+          "cloneVoiceTemplate: Kling create-voice failed; saving MiniMax clone",
+          klingError
+        );
+      }
 
       let voicePreviewUrl: string | null = null;
       if (fal.previewAudioUrl) {
-        const stored = await copyRemoteAudioToStorage({
-          sourceUrl: fal.previewAudioUrl,
-          storagePath: `users/${uid}/voice/preview.mp3`,
-        });
-        voicePreviewUrl = stored.downloadUrl;
+        try {
+          const stored = await copyRemoteAudioToStorage({
+            sourceUrl: fal.previewAudioUrl,
+            storagePath: `users/${uid}/voice/preview.mp3`,
+          });
+          voicePreviewUrl = stored.downloadUrl;
+        } catch (previewError) {
+          console.warn(
+            "cloneVoiceTemplate: preview copy failed; continuing",
+            previewError
+          );
+        }
       }
 
       await userRef.set(
         {
           voiceSampleUrl: sampleUrl,
           voiceCloneId: fal.voiceId,
-          klingVoiceId,
-          klingVoiceModelId: "fal-ai/kling-video/create-voice",
-          klingVoiceUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          ...(klingVoiceId
+            ? {
+                klingVoiceId,
+                klingVoiceModelId: "fal-ai/kling-video/create-voice",
+                klingVoiceUpdatedAt:
+                  admin.firestore.FieldValue.serverTimestamp(),
+              }
+            : {}),
           voicePreviewUrl,
           voiceCloneReady: true,
           voiceCloneStatus: "succeeded",

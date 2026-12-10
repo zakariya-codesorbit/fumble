@@ -329,6 +329,9 @@ class ProfileNotifier extends Notifier<ProfileEditState> {
     final profile = _currentProfile;
     if (profile == null) return;
 
+    // Cloud Function already wrote voice fields. Keep local cache in sync and
+    // refresh the stream — avoid a second Firestore write that can fail and
+    // look like "save failed" after a successful clone.
     final next = profile.copyWith(
       voiceCloneReady: true,
       voiceSampleUrl: voiceSampleUrl,
@@ -337,19 +340,8 @@ class ProfileNotifier extends Notifier<ProfileEditState> {
       voicePreviewUrl: voicePreviewUrl,
     );
     unawaited(LocalPrefs.saveUserProfile(next));
-    try {
-      await _users.updateUserProfile(
-        uid: profile.uid,
-        voiceCloneReady: true,
-        voiceSampleUrl: voiceSampleUrl,
-        voicePreviewUrl: voicePreviewUrl,
-      );
-      // Force profile stream consumers to pick up clone fields.
-      ref.invalidate(currentUserProfileProvider);
-      showAppToast(AppConstant.voiceSaved);
-    } catch (_) {
-      showAppToast(AppConstant.somethingWrong, isError: true);
-    }
+    ref.invalidate(currentUserProfileProvider);
+    showAppToast(AppConstant.voiceSaved);
   }
 
   Future<void> call(String phone) async {
