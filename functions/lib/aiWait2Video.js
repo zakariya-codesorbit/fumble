@@ -43,15 +43,15 @@ const voiceDialogue_1 = require("./voiceDialogue");
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
 /**
- * Kling O3 Pro reference-to-video — first image = start frame;
+ * Kling 4.0 reference-to-video — first image = start frame;
  * additional images = identity/style elements.
- * MVP: still images only (uploaded from gallery).
+ * Supports voice_ids (@Voice1) with profile/gallery stills (no video element required).
  */
-const FAL_MODEL_ID = "fal-ai/kling-video/o3/pro/reference-to-video";
+const FAL_MODEL_ID = "kling/v4/reference-to-video";
 const FAL_QUEUE_BASE = `https://queue.fal.run/${FAL_MODEL_ID}`;
-const VIDEO_DURATION_SECONDS = "8";
+const VIDEO_DURATION_SECONDS = 8;
 const VIDEO_ASPECT_RATIO = "9:16";
-const FAL_VIDEO_PROMPT_MAX_CHARS = 2500;
+const FAL_VIDEO_PROMPT_MAX_CHARS = 8000;
 const MIN_PROMPT_CHARS = 8;
 const MAX_SOURCE_IMAGES = 6;
 function requireAuth(request) {
@@ -90,7 +90,7 @@ function buildWait2VideoPrompt(prompt, spokenLine) {
     const spoken = (spokenLine ?? "").trim();
     const hasDialogue = spoken.length > 0;
     const audioRule = hasDialogue
-        ? `Audio: @Element1 speaks naturally in their own voice, saying exactly: "${spoken}". Keep ambient sound under the dialogue. Lip-sync the speaker. No robotic voices or SFX spam.`
+        ? `Audio: @Element1 speaks using @Voice1, saying exactly: "${spoken}". Keep ambient sound under the dialogue. Lip-sync the speaker. No robotic voices or SFX spam.`
         : "Natural motion and ambient audio. Do not invent unrelated events.";
     const prefix = [
         "Generate one 8s photorealistic 9:16 vertical portrait video that continues the start image as the first frame.",
@@ -121,22 +121,24 @@ async function callFalVideoGenerate(params) {
         }
         return el;
     });
+    const body = {
+        prompt: params.prompt,
+        start_image_url: params.startImageUrl,
+        elements,
+        duration: VIDEO_DURATION_SECONDS,
+        aspect_ratio: VIDEO_ASPECT_RATIO,
+        resolution: "1080p",
+    };
+    if (voiceId) {
+        body.voice_ids = [voiceId];
+    }
     const submitRes = await fetch(FAL_QUEUE_BASE, {
         method: "POST",
         headers: {
             Authorization: `Key ${params.apiKey}`,
             "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-            prompt: params.prompt,
-            start_image_url: params.startImageUrl,
-            elements,
-            generate_audio: true,
-            duration: VIDEO_DURATION_SECONDS,
-            aspect_ratio: VIDEO_ASPECT_RATIO,
-            shot_type: "intelligent",
-            enable_safety_checker: true,
-        }),
+        body: JSON.stringify(body),
     });
     if (!submitRes.ok) {
         const body = await submitRes.text().catch(() => "");

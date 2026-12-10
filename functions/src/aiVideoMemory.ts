@@ -14,21 +14,19 @@ const bucket = () => admin.storage().bucket();
 export const VIDEO_GENERATION_TOKEN_COST = 2;
 
 /**
- * Fal Kling O3 Pro Reference-to-Video.
- * Accepts start_image_url (locked AI image) + element identity refs (headshots).
+ * Fal Kling 4.0 Reference-to-Video.
+ * Profile-image elements + optional voice_ids (@Voice1) for creator speech.
+ * (O3 Pro only binds voice_id on video elements — not usable with photos alone.)
  */
-const FAL_MODEL_ID = "fal-ai/kling-video/o3/pro/reference-to-video";
+const FAL_MODEL_ID = "kling/v4/reference-to-video";
 const FAL_QUEUE_BASE = `https://queue.fal.run/${FAL_MODEL_ID}`;
 
 /** Matches locked AI image landscape frame + reference sample style. */
-const VIDEO_DURATION_SECONDS = "8";
+const VIDEO_DURATION_SECONDS = 8;
 const VIDEO_ASPECT_RATIO = "16:9";
 
-/**
- * Kling O3 Pro rejects prompts longer than this (Fal 422 string_too_long).
- * Keep the assembled prompt under this limit, including memory + meta.
- */
-const FAL_VIDEO_PROMPT_MAX_CHARS = 2500;
+/** Kling 4.0 allows much longer prompts; keep a practical cap. */
+const FAL_VIDEO_PROMPT_MAX_CHARS = 8000;
 
 type GenerationStatus =
   | "pending"
@@ -100,7 +98,7 @@ function buildVideoPrompt(input: {
   const hasDialogue = spoken.length > 0;
 
   const audioRule = hasDialogue
-    ? `Audio: @Element1 (${personA}) speaks naturally in their own voice, saying exactly: "${spoken}". Keep ambient sound under the dialogue. @Element2 does not speak. Lip-sync @Element1 to the line. No robotic/unintelligible voices or SFX spam.`
+    ? `Audio: @Element1 (${personA}) speaks using @Voice1, saying exactly: "${spoken}". Keep ambient sound under the dialogue. @Element2 does not speak. Lip-sync @Element1 to the line. No robotic/unintelligible voices or SFX spam.`
     : "Audio: ambient + soft music under the scene; never invent dialogue/quotes/names. If speech is unreliable, use ambience. No robotic/unintelligible voices or SFX spam.";
 
   const prefix = [
@@ -163,16 +161,34 @@ async function callFalVideoGenerate(params: {
   startImageUrl: string;
   ownerPhotoUrl: string;
   peerPhotoUrl: string;
-  /** Kling create-voice id for @Element1 (owner). */
+  /** Kling create-voice id → voice_ids[0] = @Voice1 (owner/creator). */
   ownerVoiceId?: string | null;
 }): Promise<{ videoUrl: string; requestId?: string }> {
+  const voiceId = (params.ownerVoiceId ?? "").trim();
   const ownerElement: Record<string, unknown> = {
     frontal_image_url: params.ownerPhotoUrl,
     reference_image_urls: [params.ownerPhotoUrl],
   };
-  const voiceId = (params.ownerVoiceId ?? "").trim();
   if (voiceId) {
     ownerElement.voice_id = voiceId;
+  }
+
+  const body: Record<string, unknown> = {
+    prompt: params.prompt,
+    start_image_url: params.startImageUrl,
+    elements: [
+      ownerElement,
+      {
+        frontal_image_url: params.peerPhotoUrl,
+        reference_image_urls: [params.peerPhotoUrl],
+      },
+    ],
+    duration: VIDEO_DURATION_SECONDS,
+    aspect_ratio: VIDEO_ASPECT_RATIO,
+    resolution: "1080p",
+  };
+  if (voiceId) {
+    body.voice_ids = [voiceId];
   }
 
   const submitRes = await fetch(FAL_QUEUE_BASE, {
@@ -181,22 +197,7 @@ async function callFalVideoGenerate(params: {
       Authorization: `Key ${params.apiKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      prompt: params.prompt,
-      start_image_url: params.startImageUrl,
-      elements: [
-        ownerElement,
-        {
-          frontal_image_url: params.peerPhotoUrl,
-          reference_image_urls: [params.peerPhotoUrl],
-        },
-      ],
-      generate_audio: true,
-      duration: VIDEO_DURATION_SECONDS,
-      aspect_ratio: VIDEO_ASPECT_RATIO,
-      shot_type: "intelligent",
-      enable_safety_checker: true,
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!submitRes.ok) {
@@ -214,11 +215,7 @@ async function callFalVideoGenerate(params: {
         "AI video generation is temporarily unavailable. Our video provider has no credit left — please try again later."
       );
     }
-    if (
-      submitRes.status === 422 ||
-      lower.includes("string_too_long") ||
-      lower.includes("at most 2500")
-    ) {
+    if (submitRes.status === 422 || lower.includes("string_too_long")) {
       throw new HttpsError(
         "failed-precondition",
         "Video prompt was rejected by the provider. Please try again."

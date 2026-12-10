@@ -582,6 +582,8 @@ abstract final class AppConstant {
   static const String videoLoadFailed = 'Couldn’t load this video.';
   static const String retry = 'Retry';
   static const String offline = 'You\'re offline';
+  static const String offlineContinue =
+      'You\'re offline. Some features may be unavailable.';
   static const String pendingSync = 'Pending sync';
   static const String syncStatusSyncing = 'Syncing';
   static const String syncStatusFailed = 'Sync failed';
