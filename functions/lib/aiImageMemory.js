@@ -38,6 +38,7 @@ const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const params_1 = require("firebase-functions/params");
 const crypto_1 = require("crypto");
+const aiPromptValidation_1 = require("./aiPromptValidation");
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
 /** Fal.ai API key — configured via: firebase functions:secrets:set FAL_KEY */
@@ -332,10 +333,9 @@ exports.generateAiImageMemory = (0, https_1.onCall)({
     }
     const extraHint = String(request.data?.extraHint ?? "").trim().slice(0, 500);
     const connection = await assertConnectionAccess(uid, peerUid);
-    const memory = String(connection.note ?? "").trim();
-    if (memory.length < 8) {
-        throw new https_1.HttpsError("failed-precondition", "Record a memory before generating an AI image.");
-    }
+    const memory = (0, aiPromptValidation_1.assertMeaningfulAiPrompt)(connection.note, {
+        tooShortMessage: "Record a memory before generating an AI image.",
+    });
     const ownerSnap = await db.collection("users").doc(uid).get();
     if (!ownerSnap.exists) {
         throw new https_1.HttpsError("not-found", "User profile missing.");

@@ -39,6 +39,7 @@ const https_1 = require("firebase-functions/v2/https");
 const crypto_1 = require("crypto");
 const aiImageMemory_1 = require("./aiImageMemory");
 const aiVideoMemory_1 = require("./aiVideoMemory");
+const aiPromptValidation_1 = require("./aiPromptValidation");
 const voiceDialogue_1 = require("./voiceDialogue");
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
@@ -263,10 +264,10 @@ exports.generateWait2AiVideo = (0, https_1.onCall)({
     memory: "2GiB",
 }, async (request) => {
     const uid = requireAuth(request);
-    const prompt = String(request.data?.prompt ?? "").trim();
-    if (prompt.length < MIN_PROMPT_CHARS) {
-        throw new https_1.HttpsError("failed-precondition", "Write a short story before generating a video.");
-    }
+    const prompt = (0, aiPromptValidation_1.assertMeaningfulAiPrompt)(request.data?.prompt, {
+        minChars: MIN_PROMPT_CHARS,
+        tooShortMessage: "Write a short story before generating a video.",
+    });
     const rawSources = Array.isArray(request.data?.sourceMediaUrls)
         ? request.data.sourceMediaUrls
         : [];

@@ -8,6 +8,9 @@ abstract final class AppUrls {
   static const String deleteAccountUrl = '$websiteOrigin/delete-account/';
   static const String supportEmail = 'hello@myfumble.com';
 
+  /// Continue URL embedded in Auth email action links (verify / reset).
+  static const String authEmailContinueUrl = websiteOrigin;
+
   static const String playStorePackageId = 'com.olivermann.fumble';
   static const String playStoreWebUrl =
       'https://play.google.com/store/apps/details?id=$playStorePackageId';

@@ -22,6 +22,10 @@ export { generateHalfFumbleAiImageMemory } from "./aiHalfFumbleImageMemory";
 export { generateWait2AiImage } from "./aiWait2Image";
 export { generateWait2AiVideo } from "./aiWait2Video";
 export { cloneVoiceTemplate } from "./aiVoiceClone";
+export {
+  sendFumbleVerificationEmail,
+  sendFumblePasswordResetEmail,
+} from "./sendAuthEmails";
 
 const db = admin.firestore();
 

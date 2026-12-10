@@ -38,6 +38,7 @@ const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const crypto_1 = require("crypto");
 const aiImageMemory_1 = require("./aiImageMemory");
+const aiPromptValidation_1 = require("./aiPromptValidation");
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
 /** Text-to-image (no refs). */
@@ -228,10 +229,10 @@ exports.generateWait2AiImage = (0, https_1.onCall)({
     memory: "1GiB",
 }, async (request) => {
     const uid = requireAuth(request);
-    const prompt = String(request.data?.prompt ?? "").trim();
-    if (prompt.length < MIN_PROMPT_CHARS) {
-        throw new https_1.HttpsError("failed-precondition", "Write a short story before generating an image.");
-    }
+    const prompt = (0, aiPromptValidation_1.assertMeaningfulAiPrompt)(request.data?.prompt, {
+        minChars: MIN_PROMPT_CHARS,
+        tooShortMessage: "Write a short story before generating an image.",
+    });
     const rawRefs = Array.isArray(request.data?.referenceImageUrls)
         ? request.data.referenceImageUrls
         : [];

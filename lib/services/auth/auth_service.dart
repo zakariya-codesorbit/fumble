@@ -1,5 +1,8 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
+import '../../core/config/app_urls.dart';
 import '../../data/db/local_prefs.dart';
 import '../../data/models/user_profile.dart';
 import '../../data/repositories/user_repository.dart';
@@ -10,18 +13,27 @@ import '../crashlytics/crashlytics_service.dart';
 class AuthService {
   AuthService({
     FirebaseAuth? auth,
+    FirebaseFunctions? functions,
     required UserRepository userRepository,
     AnalyticsService? analytics,
     CrashlyticsService? crashlytics,
   })  : _auth = auth ?? FirebaseAuth.instance,
+        _functions = functions ??
+            FirebaseFunctions.instanceFor(region: 'us-central1'),
         _users = userRepository,
         _analytics = analytics ?? AnalyticsService.instance,
         _crashlytics = crashlytics ?? CrashlyticsService.instance;
 
   final FirebaseAuth _auth;
+  final FirebaseFunctions _functions;
   final UserRepository _users;
   final AnalyticsService _analytics;
   final CrashlyticsService _crashlytics;
+
+  ActionCodeSettings get _emailActionCodeSettings => ActionCodeSettings(
+        url: AppUrls.authEmailContinueUrl,
+        handleCodeInApp: false,
+      );
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
@@ -42,10 +54,33 @@ class AuthService {
     await _auth.currentUser?.getIdToken(true);
   }
 
+  /// Prefers branded HTML mail from Cloud Functions (Resend). Falls back to
+  /// Firebase Auth's default template if the callable is unavailable.
   Future<void> sendEmailVerification() async {
     final user = currentUser;
     if (user == null || user.emailVerified) return;
-    await user.sendEmailVerification();
+
+    try {
+      final callable = _functions.httpsCallable(
+        'sendFumbleVerificationEmail',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
+      );
+      final result = await callable.call(<String, dynamic>{});
+      final data = Map<String, dynamic>.from(result.data as Map? ?? const {});
+      debugPrint('[Auth] sendFumbleVerificationEmail result=$data');
+      return;
+    } on FirebaseFunctionsException catch (e) {
+      debugPrint(
+        '[Auth] sendFumbleVerificationEmail failed '
+        'code=${e.code} message=${e.message} — falling back to Auth SDK',
+      );
+    } catch (e) {
+      debugPrint(
+        '[Auth] sendFumbleVerificationEmail unexpected: $e — falling back',
+      );
+    }
+
+    await user.sendEmailVerification(_emailActionCodeSettings);
   }
 
   Future<UserProfile> signUp({
@@ -67,7 +102,8 @@ class AuthService {
       }
       await user.updateDisplayName(name.trim());
       try {
-        await user.sendEmailVerification();
+        // Uses branded Cloud Function mail (falls back to Auth SDK).
+        await sendEmailVerification();
       } catch (_) {
         // Non-fatal — invite acceptance still checks emailVerified.
       }
@@ -147,8 +183,34 @@ class AuthService {
     }
   }
 
+  /// Prefers branded HTML reset mail from Cloud Functions. Falls back to
+  /// Firebase Auth's default template if the callable is unavailable.
   Future<void> sendPasswordReset(String email) async {
-    await _auth.sendPasswordResetEmail(email: email.trim());
+    final trimmed = email.trim();
+    try {
+      final callable = _functions.httpsCallable(
+        'sendFumblePasswordResetEmail',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
+      );
+      final result = await callable.call(<String, dynamic>{'email': trimmed});
+      final data = Map<String, dynamic>.from(result.data as Map? ?? const {});
+      debugPrint('[Auth] sendFumblePasswordResetEmail result=$data');
+      return;
+    } on FirebaseFunctionsException catch (e) {
+      debugPrint(
+        '[Auth] sendFumblePasswordResetEmail failed '
+        'code=${e.code} message=${e.message} — falling back to Auth SDK',
+      );
+    } catch (e) {
+      debugPrint(
+        '[Auth] sendFumblePasswordResetEmail unexpected: $e — falling back',
+      );
+    }
+
+    await _auth.sendPasswordResetEmail(
+      email: trimmed,
+      actionCodeSettings: _emailActionCodeSettings,
+    );
   }
 
   Future<void> logout() async {

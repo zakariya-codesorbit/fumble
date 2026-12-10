@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.cloneVoiceTemplate = exports.generateWait2AiVideo = exports.generateWait2AiImage = exports.generateHalfFumbleAiImageMemory = exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
+exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.sendFumbleVerificationEmail = exports.cloneVoiceTemplate = exports.generateWait2AiVideo = exports.generateWait2AiImage = exports.generateHalfFumbleAiImageMemory = exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
 const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const v2_1 = require("firebase-functions/v2");
@@ -55,6 +55,8 @@ var aiWait2Video_1 = require("./aiWait2Video");
 Object.defineProperty(exports, "generateWait2AiVideo", { enumerable: true, get: function () { return aiWait2Video_1.generateWait2AiVideo; } });
 var aiVoiceClone_1 = require("./aiVoiceClone");
 Object.defineProperty(exports, "cloneVoiceTemplate", { enumerable: true, get: function () { return aiVoiceClone_1.cloneVoiceTemplate; } });
+var sendVerificationEmail_1 = require("./sendVerificationEmail");
+Object.defineProperty(exports, "sendFumbleVerificationEmail", { enumerable: true, get: function () { return sendVerificationEmail_1.sendFumbleVerificationEmail; } });
 const db = admin.firestore();
 function requireAuth(request) {
     if (!request.auth?.uid) {

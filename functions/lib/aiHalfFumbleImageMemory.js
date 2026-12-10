@@ -38,6 +38,7 @@ const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const crypto_1 = require("crypto");
 const aiImageMemory_1 = require("./aiImageMemory");
+const aiPromptValidation_1 = require("./aiPromptValidation");
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
 /**
@@ -330,10 +331,9 @@ exports.generateHalfFumbleAiImageMemory = (0, https_1.onCall)({
     // `mode` may be "self" | "scene" from the UI (default self). "lock" handled above.
     const composeMode = resolveHalfImageComposeMode(mode);
     const half = await assertHalfFumbleOwner(uid, halfFumbleId);
-    const memory = String(half.personalNote ?? "").trim();
-    if (memory.length < 8) {
-        throw new https_1.HttpsError("failed-precondition", "Record a memory before generating an AI image.");
-    }
+    const memory = (0, aiPromptValidation_1.assertMeaningfulAiPrompt)(half.personalNote, {
+        tooShortMessage: "Record a memory before generating an AI image.",
+    });
     const ownerSnap = await db.collection("users").doc(uid).get();
     if (!ownerSnap.exists) {
         throw new https_1.HttpsError("not-found", "User profile missing.");

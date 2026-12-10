@@ -38,6 +38,7 @@ const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const crypto_1 = require("crypto");
 const aiImageMemory_1 = require("./aiImageMemory");
+const aiPromptValidation_1 = require("./aiPromptValidation");
 const voiceDialogue_1 = require("./voiceDialogue");
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
@@ -395,10 +396,9 @@ exports.generateAiVideoMemory = (0, https_1.onCall)({
         return lockSucceededVideoGeneration({ uid, peerUid, generationId });
     }
     const connection = await assertConnectionAccess(uid, peerUid);
-    const memory = String(connection.note ?? "").trim();
-    if (memory.length < 8) {
-        throw new https_1.HttpsError("failed-precondition", "Record a memory before generating an AI video.");
-    }
+    const memory = (0, aiPromptValidation_1.assertMeaningfulAiPrompt)(connection.note, {
+        tooShortMessage: "Record a memory before generating an AI video.",
+    });
     const lockedImageUrl = String(connection.aiImageUrl ?? "").trim();
     if (!isHttpUrl(lockedImageUrl)) {
         throw new https_1.HttpsError("failed-precondition", "Lock an AI Image Memory before generating video.");
