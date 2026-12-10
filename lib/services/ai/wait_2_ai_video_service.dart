@@ -59,6 +59,9 @@ class Wait2AiVideoService {
     if (lower.contains('write a short story')) {
       return AppConstant.wait2NeedPrompt;
     }
+    if (lower.contains('rejected') || lower.contains('provider')) {
+      return AppConstant.aiVideoUnavailable;
+    }
     if (message.isNotEmpty) return message;
     return switch (e.code) {
       'unauthenticated' => AppConstant.pleaseSignInAgain,

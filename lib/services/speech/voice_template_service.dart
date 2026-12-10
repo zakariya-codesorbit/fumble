@@ -335,17 +335,40 @@ class VoiceTemplateService {
 
   String _mapCloneError(FirebaseFunctionsException e) {
     final msg = (e.message ?? '').trim();
+    final lower = msg.toLowerCase();
+    if (lower.contains('10 second') ||
+        lower.contains('too short') ||
+        lower.contains('at least 10')) {
+      return AppConstant.voiceTooShort;
+    }
+    if (lower.contains('not enough ai coins') ||
+        lower.contains('resource-exhausted')) {
+      return AppConstant.notEnoughAiCoins;
+    }
+    if (lower.contains('no credit') ||
+        lower.contains('exhausted balance') ||
+        lower.contains('user is locked') ||
+        lower.contains('temporarily unavailable')) {
+      return AppConstant.voiceCloneUnavailable;
+    }
+    if (lower.contains('provider') ||
+        lower.contains('rejected') ||
+        lower.contains('fal') ||
+        lower.contains('minimax') ||
+        lower.contains('kling')) {
+      return AppConstant.voiceCloneFailed;
+    }
     return switch (e.code) {
-      'failed-precondition' when msg.isNotEmpty => msg,
-      'invalid-argument' when msg.isNotEmpty => msg,
-      'permission-denied' when msg.isNotEmpty => msg,
-      'resource-exhausted' =>
-        msg.isNotEmpty ? msg : AppConstant.notEnoughAiCoins,
+      'resource-exhausted' => AppConstant.notEnoughAiCoins,
       'unauthenticated' => AppConstant.pleaseSignInAgain,
       'not-found' => AppConstant.voiceCloneUnavailable,
-      'unavailable' || 'internal' =>
-        msg.isNotEmpty ? msg : AppConstant.voiceCloneFailed,
       'deadline-exceeded' => AppConstant.voiceCloneTimeout,
+      'failed-precondition' when msg.isNotEmpty =>
+        lower.contains('10') || lower.contains('short')
+            ? AppConstant.voiceTooShort
+            : AppConstant.voiceCloneFailed,
+      'invalid-argument' when msg.isNotEmpty => AppConstant.voiceSaveFailed,
+      'unavailable' || 'internal' => AppConstant.voiceCloneFailed,
       _ => msg.isNotEmpty ? msg : AppConstant.voiceCloneFailed,
     };
   }

@@ -46,21 +46,32 @@ class Wait2AiImageService {
     final lower = message.toLowerCase();
     if (lower.contains('no credit') ||
         lower.contains('exhausted balance') ||
-        lower.contains('user is locked')) {
+        lower.contains('user is locked') ||
+        lower.contains('provider')) {
       return AppConstant.aiImageProviderNoCredit;
     }
     if (lower.contains('not enough ai coins')) {
-      return message;
+      return AppConstant.notEnoughAiCoins;
     }
     if (lower.contains('write a short story')) {
       return AppConstant.wait2NeedPrompt;
     }
-    if (message.isNotEmpty) return message;
+    if (lower.contains('rejected') ||
+        lower.contains('couldn\'t create this image') ||
+        lower.contains('could not create this image')) {
+      return AppConstant.aiImageUnavailable;
+    }
+    if (message.isNotEmpty &&
+        !lower.contains('fal') &&
+        !lower.contains('flux')) {
+      return message;
+    }
     return switch (e.code) {
       'unauthenticated' => AppConstant.pleaseSignInAgain,
+      'failed-precondition' => AppConstant.aiImageUnavailable,
       'resource-exhausted' => 'Too many requests. Try again shortly.',
       'internal' => AppConstant.wait2ImageFailed,
-      _ => AppConstant.somethingWrong,
+      _ => AppConstant.aiImageFailedGeneric,
     };
   }
 }

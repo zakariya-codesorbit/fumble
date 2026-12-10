@@ -796,6 +796,7 @@ class _Wait2CreationsPreview extends StatelessWidget {
     final showRight = showArrows && safeIndex < pageCount - 1;
     final busy = generating || uploading;
 
+    // Avoid clipping the whole card — only round/clip the preview surface.
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -803,9 +804,9 @@ class _Wait2CreationsPreview extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.20)),
       ),
-      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(23)),
@@ -938,7 +939,7 @@ class _Wait2CreationsPreview extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

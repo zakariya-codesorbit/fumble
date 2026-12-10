@@ -189,9 +189,9 @@ async function callFalGenerate(params) {
             response.status === 403 ||
             lower.includes("exhausted balance") ||
             lower.includes("user is locked")) {
-            throw new https_1.HttpsError("failed-precondition", "AI image generation is temporarily unavailable. Our image provider has no credit left — please try again later.");
+            throw new https_1.HttpsError("failed-precondition", "AI image generation is temporarily unavailable. Please try again later.");
         }
-        throw new https_1.HttpsError("internal", "Image generation failed. Please try again.");
+        throw new https_1.HttpsError("internal", "We couldn't create this image right now. Please try again in a moment.");
     }
     const json = (await response.json());
     const imageUrl = json.images?.[0]?.url?.trim() ?? "";
@@ -441,7 +441,7 @@ exports.generateHalfFumbleAiImageMemory = (0, https_1.onCall)({
         });
         if (error instanceof https_1.HttpsError)
             throw error;
-        throw new https_1.HttpsError("internal", "Image generation failed. Tokens were refunded.");
+        throw new https_1.HttpsError("internal", "We couldn't create this image right now. Please try again in a moment.");
     }
 });
 //# sourceMappingURL=aiHalfFumbleImageMemory.js.map

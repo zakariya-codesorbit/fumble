@@ -28,6 +28,16 @@ const VIDEO_ASPECT_RATIO = "9:16";
 /** Kling 4.0 allows much longer prompts; keep a practical cap. */
 const FAL_VIDEO_PROMPT_MAX_CHARS = 8000;
 
+/** User-facing copy — never surface provider jargon. */
+const MSG_VIDEO_UNAVAILABLE =
+  "We couldn't create this video right now. Please try again in a moment.";
+const MSG_VIDEO_PROVIDER_CREDIT =
+  "AI video generation is temporarily unavailable. Please try again later.";
+const MSG_VIDEO_FAILED_RETRY =
+  "Video generation failed. Please try again.";
+const MSG_VIDEO_FAILED_REFUNDED =
+  "Video generation failed. Tokens were refunded.";
+
 type GenerationStatus =
   | "pending"
   | "running"
@@ -50,6 +60,39 @@ function isHttpUrl(value: unknown): value is string {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function mapFalVideoHttpError(status: number, body: string): HttpsError {
+  const lower = body.toLowerCase();
+  if (
+    status === 401 ||
+    status === 403 ||
+    lower.includes("exhausted balance") ||
+    lower.includes("user is locked")
+  ) {
+    return new HttpsError("failed-precondition", MSG_VIDEO_PROVIDER_CREDIT);
+  }
+  // 422 / moderation / schema — keep copy general for users.
+  if (
+    status === 422 ||
+    lower.includes("string_too_long") ||
+    lower.includes("at most 2500") ||
+    lower.includes("content") ||
+    lower.includes("safety") ||
+    lower.includes("moderation") ||
+    lower.includes("rejected")
+  ) {
+    return new HttpsError("failed-precondition", MSG_VIDEO_UNAVAILABLE);
+  }
+  return new HttpsError("internal", MSG_VIDEO_FAILED_RETRY);
+}
+
+function isRetryableVideoReject(error: unknown): boolean {
+  return (
+    error instanceof HttpsError &&
+    error.code === "failed-precondition" &&
+    error.message === MSG_VIDEO_UNAVAILABLE
+  );
 }
 
 function formatEncounterMeta(data: FirebaseFirestore.DocumentData): string {
@@ -77,8 +120,7 @@ function formatEncounterMeta(data: FirebaseFirestore.DocumentData): string {
 }
 
 /**
- * Compact Kling O3 Pro video prompt (must stay ≤ 2500 chars with memory).
- * Same rules as the long V2 brief — denser wording for the Fal limit.
+ * Kling 4.0 Reference-to-Video prompt (practical char cap with memory).
  *
  * @Element1 / @Element2 map to Fal `elements` (owner / peer) — order unchanged.
  * start_image_url is the locked AI image (first-frame continuity).
@@ -202,30 +244,13 @@ async function callFalVideoGenerate(params: {
   });
 
   if (!submitRes.ok) {
-    const body = await submitRes.text().catch(() => "");
-    console.error("Fal.ai video submit error", submitRes.status, body.slice(0, 800));
-    const lower = body.toLowerCase();
-    if (
-      submitRes.status === 401 ||
-      submitRes.status === 403 ||
-      lower.includes("exhausted balance") ||
-      lower.includes("user is locked")
-    ) {
-      throw new HttpsError(
-        "failed-precondition",
-        "AI video generation is temporarily unavailable. Our video provider has no credit left — please try again later."
-      );
-    }
-    if (submitRes.status === 422 || lower.includes("string_too_long")) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Video prompt was rejected by the provider. Please try again."
-      );
-    }
-    throw new HttpsError(
-      "internal",
-      "Video generation failed. Please try again."
+    const errBody = await submitRes.text().catch(() => "");
+    console.error(
+      "Fal.ai video submit error",
+      submitRes.status,
+      errBody.slice(0, 800)
     );
+    throw mapFalVideoHttpError(submitRes.status, errBody);
   }
 
   const submitted = (await submitRes.json()) as {
@@ -269,10 +294,7 @@ async function callFalVideoGenerate(params: {
     if (status === "COMPLETED") break;
     if (status === "FAILED" || status === "CANCELLED" || status === "ERROR") {
       console.error("Fal.ai video failed", statusJson);
-      throw new HttpsError(
-        "internal",
-        "Video generation failed. Please try again."
-      );
+      throw new HttpsError("internal", MSG_VIDEO_UNAVAILABLE);
     }
   }
 
@@ -282,22 +304,12 @@ async function callFalVideoGenerate(params: {
   });
   if (!resultRes.ok) {
     const body = await resultRes.text().catch(() => "");
-    console.error("Fal.ai video result error", resultRes.status, body.slice(0, 500));
-    const lower = body.toLowerCase();
-    if (
-      resultRes.status === 422 ||
-      lower.includes("string_too_long") ||
-      lower.includes("at most 2500")
-    ) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Video prompt was rejected by the provider. Please try again."
-      );
-    }
-    throw new HttpsError(
-      "internal",
-      "Video generation failed. Please try again."
+    console.error(
+      "Fal.ai video result error",
+      resultRes.status,
+      body.slice(0, 500)
     );
+    throw mapFalVideoHttpError(resultRes.status, body);
   }
 
   const resultJson = (await resultRes.json()) as {
@@ -603,14 +615,41 @@ export const generateAiVideoMemory = onCall(
         { merge: true }
       );
 
-      const fal = await callFalVideoGenerate({
-        apiKey,
-        prompt,
-        startImageUrl: lockedImageUrl,
-        ownerPhotoUrl: ownerPhoto,
-        peerPhotoUrl: peerPhoto,
-        ownerVoiceId,
-      });
+      // Prefer voice when enrolled; if the provider rejects the request,
+      // retry once without voice so the video can still succeed.
+      let fal: { videoUrl: string; requestId?: string };
+      try {
+        fal = await callFalVideoGenerate({
+          apiKey,
+          prompt,
+          startImageUrl: lockedImageUrl,
+          ownerPhotoUrl: ownerPhoto,
+          peerPhotoUrl: peerPhoto,
+          ownerVoiceId,
+        });
+      } catch (firstError) {
+        if (!ownerVoiceId || !isRetryableVideoReject(firstError)) {
+          throw firstError;
+        }
+        console.warn(
+          "generateAiVideoMemory: provider rejected with voice; retrying silent"
+        );
+        const silentPrompt = buildVideoPrompt({
+          memory,
+          meta: formatEncounterMeta(connection),
+          ownerName: String(owner.name ?? "Person A"),
+          peerName: String(connection.name ?? "Person B"),
+          spokenLine: null,
+        });
+        fal = await callFalVideoGenerate({
+          apiKey,
+          prompt: silentPrompt,
+          startImageUrl: lockedImageUrl,
+          ownerPhotoUrl: ownerPhoto,
+          peerPhotoUrl: peerPhoto,
+          ownerVoiceId: null,
+        });
+      }
 
       const storagePath =
         `users/${uid}/connections/${peerUid}/aiVideos/${generationId}.mp4`;
@@ -656,10 +695,7 @@ export const generateAiVideoMemory = onCall(
         reason: "generation_failed",
       });
       if (error instanceof HttpsError) throw error;
-      throw new HttpsError(
-        "internal",
-        "Video generation failed. Tokens were refunded."
-      );
+      throw new HttpsError("internal", MSG_VIDEO_FAILED_REFUNDED);
     }
   }
 );

@@ -30,7 +30,7 @@ function assertOwnedVoiceUrl(uid: string, url: string): string {
   if (!isHttpUrl(url)) {
     throw new HttpsError(
       "invalid-argument",
-      "That voice upload looks invalid. Record again and save."
+      "We couldn't use that recording. Please record again and save."
     );
   }
   const cleaned = url.trim();
@@ -49,7 +49,7 @@ function assertOwnedVoiceUrl(uid: string, url: string): string {
   ) {
     throw new HttpsError(
       "permission-denied",
-      "Voice sample must belong to your account uploads. Record again and save."
+      "We couldn't use that recording. Please record again and save."
     );
   }
   return cleaned;
@@ -96,7 +96,7 @@ async function callFalVoiceClone(params: {
     ) {
       throw new HttpsError(
         "failed-precondition",
-        "Voice cloning is temporarily unavailable. Our AI provider has no credit left — please try again later."
+        "We couldn't save your voice right now. Please try again later."
       );
     }
     if (
@@ -106,10 +106,13 @@ async function callFalVoiceClone(params: {
     ) {
       throw new HttpsError(
         "failed-precondition",
-        "Voice sample must be at least 10 seconds. Record again and speak the full prompt."
+        "Please keep reading for at least 10 seconds, then try again."
       );
     }
-    throw new HttpsError("internal", "Voice cloning failed. Please try again.");
+    throw new HttpsError(
+      "internal",
+      "We couldn't save your voice right now. Please try again in a moment."
+    );
   }
 
   const json = (await response.json()) as {
@@ -118,7 +121,10 @@ async function callFalVoiceClone(params: {
   };
   const voiceId = String(json.custom_voice_id ?? "").trim();
   if (!voiceId) {
-    throw new HttpsError("internal", "Voice clone returned no voice id.");
+    throw new HttpsError(
+      "internal",
+      "We couldn't save your voice right now. Please try again in a moment."
+    );
   }
   const previewAudioUrl = json.audio?.url?.trim() || undefined;
   return { voiceId, previewAudioUrl };
@@ -300,7 +306,7 @@ export const cloneVoiceTemplate = onCall(
       if (error instanceof HttpsError) throw error;
       throw new HttpsError(
         "internal",
-        "Voice cloning failed. Tokens were refunded."
+        "We couldn't save your voice right now. Please try again in a moment."
       );
     }
   }

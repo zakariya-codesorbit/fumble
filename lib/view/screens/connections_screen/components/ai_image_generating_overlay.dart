@@ -6,13 +6,13 @@ import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
-import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 
 /// Animated wait state for AI Image / Video Memory generation.
 ///
 /// Cycles through [messages] (defaults to image copy) with a fade/slide
-/// transition and a branded pulsing loader.
+/// transition and a branded pulsing loader. Scales down in short frames so
+/// nothing is clipped (Full / Half / Wait 2).
 class AiImageGeneratingOverlay extends StatefulWidget {
   const AiImageGeneratingOverlay({
     super.key,
@@ -82,82 +82,108 @@ class _AiImageGeneratingOverlayState extends State<AiImageGeneratingOverlay>
 
     return ColoredBox(
       color: AppColors.onPrimary.withValues(alpha: 0.72),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedBuilder(
-              animation: Listenable.merge([_spinController, _pulse]),
-              builder: (context, child) {
-                final pulseScale = 0.92 + (_pulse.value * 0.14);
-                return Transform.scale(
-                  scale: pulseScale,
-                  child: SizedBox(
-                    width: 64,
-                    height: 64,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        CustomPaint(
-                          size: const Size(64, 64),
-                          painter: _AiLoaderRingPainter(
-                            progress: _spinController.value,
-                            color: AppColors.primary,
-                            trackColor: AppColors.primaryMuted.withValues(
-                              alpha: 0.35,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxHeight > 0 &&
+              constraints.maxHeight < 220;
+          final ringSize = compact ? 52.0 : 64.0;
+          final iconSize = compact ? 20.0 : 24.0;
+          final gapAfterRing = compact ? 12.0 : 18.0;
+          final gapAfterMessage = compact ? 8.0 : 10.0;
+
+          final content = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedBuilder(
+                animation: Listenable.merge([_spinController, _pulse]),
+                builder: (context, child) {
+                  final pulseScale = 0.94 + (_pulse.value * 0.10);
+                  return Transform.scale(
+                    scale: pulseScale,
+                    child: SizedBox(
+                      width: ringSize,
+                      height: ringSize,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CustomPaint(
+                            size: Size(ringSize, ringSize),
+                            painter: _AiLoaderRingPainter(
+                              progress: _spinController.value,
+                              color: AppColors.primary,
+                              trackColor: AppColors.primaryMuted.withValues(
+                                alpha: 0.35,
+                              ),
                             ),
                           ),
-                        ),
-                        Icon(
-                          widget.icon,
-                          size: 24,
-                          color: AppColors.primary.withValues(
-                            alpha: 0.75 + (_pulse.value * 0.25),
+                          Icon(
+                            widget.icon,
+                            size: iconSize,
+                            color: AppColors.primary.withValues(
+                              alpha: 0.75 + (_pulse.value * 0.25),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                  );
+                },
+              ),
+              SizedBox(height: gapAfterRing),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 420),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) {
+                  final offset = Tween<Offset>(
+                    begin: const Offset(0, 0.18),
+                    end: Offset.zero,
+                  ).animate(animation);
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(position: offset, child: child),
+                  );
+                },
+                child: KeyedSubtree(
+                  key: ValueKey<int>(_messageIndex),
+                  child: message.toText(
+                    color: AppColors.textPrimary,
+                    fontSize: compact ? 13 : 14,
+                    fontWeight: AppStyle.w500,
+                    textAlign: TextAlign.center,
+                    maxLine: 3,
                   ),
-                );
-              },
+                ),
+              ),
+              SizedBox(height: gapAfterMessage),
+              AppConstant.generating.toText(
+                color: AppColors.primary,
+                fontSize: 11,
+                fontWeight: AppStyle.w600,
+                letterSpacing: 1.1,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          );
+
+          return Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 22,
+              vertical: compact ? 10 : 14,
             ),
-            18.height,
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 420),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) {
-                final offset = Tween<Offset>(
-                  begin: const Offset(0, 0.22),
-                  end: Offset.zero,
-                ).animate(animation);
-                return FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(position: offset, child: child),
-                );
-              },
-              child: KeyedSubtree(
-                key: ValueKey<int>(_messageIndex),
-                child: message.toText(
-                  color: AppColors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: AppStyle.w500,
-                  textAlign: TextAlign.center,
-                  maxLine: 3,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(0, constraints.maxWidth - 44),
+                  ),
+                  child: content,
                 ),
               ),
             ),
-            10.height,
-            AppConstant.generating.toText(
-              color: AppColors.primary,
-              fontSize: 11,
-              fontWeight: AppStyle.w600,
-              letterSpacing: 1.1,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

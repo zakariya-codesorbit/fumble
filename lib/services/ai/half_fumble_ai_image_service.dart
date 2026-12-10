@@ -64,15 +64,24 @@ class HalfFumbleAiImageService {
     if (lower.contains('record a memory')) {
       return AppConstant.aiImageGenerateNeedMemory;
     }
-    if (message.isNotEmpty) return message;
+    if (lower.contains('rejected') ||
+        lower.contains('provider') ||
+        lower.contains('couldn\'t create this image') ||
+        lower.contains('could not create this image')) {
+      return AppConstant.aiImageUnavailable;
+    }
+    if (message.isNotEmpty &&
+        !lower.contains('fal') &&
+        !lower.contains('flux')) {
+      return message;
+    }
     return switch (e.code) {
-      'unauthenticated' => 'Please sign in again.',
+      'unauthenticated' => AppConstant.pleaseSignInAgain,
       'permission-denied' => 'You do not have access to this Half Fumble.',
-      'failed-precondition' => 'AI image generation is not available yet.',
+      'failed-precondition' => AppConstant.aiImageUnavailable,
       'resource-exhausted' => 'Too many requests. Try again shortly.',
-      'internal' =>
-        'AI image generation failed. Please try again in a moment.',
-      _ => 'Something went wrong. Please try again.',
+      'internal' => AppConstant.aiImageFailedGeneric,
+      _ => AppConstant.aiImageFailedGeneric,
     };
   }
 }

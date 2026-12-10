@@ -104,6 +104,7 @@ class ConnectionAiGroupCard extends StatelessWidget {
     final activeTab = _tabs.contains(tab) ? tab : ConnectionAiTab.record;
 
     // Base44: rounded-2xl border border-[#C59435]/20 bg-card
+    // Do not clip the whole card — that was cutting the bottom Generate CTA.
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -113,40 +114,45 @@ class ConnectionAiGroupCard extends StatelessWidget {
           color: AppColors.primary.withValues(alpha: 0.20),
         ),
       ),
-      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
           // Base44: grid border-b border-white/10 — omit when only Record Memory.
           if (_tabs.length > 1)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: AppColors.textPrimary.withValues(alpha: 0.10),
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(15),
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: AppColors.textPrimary.withValues(alpha: 0.10),
+                    ),
                   ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  for (final entry in _tabs)
-                    Expanded(
-                      child: _AiTabChip(
-                        label: switch (entry) {
-                          // Base44 wraps each tab title onto two lines.
-                          ConnectionAiTab.record => 'RECORD\nMEMORY',
-                          ConnectionAiTab.generation => 'AI IMAGE\nMEMORY',
-                          ConnectionAiTab.video => 'AI VIDEO\nMEMORY',
-                        },
-                        selected: activeTab == entry,
-                        onTap: () => onTabChanged(entry),
+                child: Row(
+                  children: [
+                    for (final entry in _tabs)
+                      Expanded(
+                        child: _AiTabChip(
+                          label: switch (entry) {
+                            // Base44 wraps each tab title onto two lines.
+                            ConnectionAiTab.record => 'RECORD\nMEMORY',
+                            ConnectionAiTab.generation => 'AI IMAGE\nMEMORY',
+                            ConnectionAiTab.video => 'AI VIDEO\nMEMORY',
+                          },
+                          selected: activeTab == entry,
+                          onTap: () => onTabChanged(entry),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
             child: switch (activeTab) {
               ConnectionAiTab.record => _RecordMemoryPanel(
                 noteController: noteController,
@@ -908,7 +914,9 @@ class _FullWidthOutlineButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppStyle.radiusPill),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppStyle.radiusPill),
             border: Border.all(

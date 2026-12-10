@@ -60,7 +60,7 @@ function isHttpUrl(value) {
 }
 function assertOwnedVoiceUrl(uid, url) {
     if (!isHttpUrl(url)) {
-        throw new https_1.HttpsError("invalid-argument", "That voice upload looks invalid. Record again and save.");
+        throw new https_1.HttpsError("invalid-argument", "We couldn't use that recording. Please record again and save.");
     }
     const cleaned = url.trim();
     let decoded = cleaned;
@@ -75,7 +75,7 @@ function assertOwnedVoiceUrl(uid, url) {
     if (!cleaned.includes(enc) &&
         !cleaned.includes(plain) &&
         !decoded.includes(plain)) {
-        throw new https_1.HttpsError("permission-denied", "Voice sample must belong to your account uploads. Record again and save.");
+        throw new https_1.HttpsError("permission-denied", "We couldn't use that recording. Please record again and save.");
     }
     return cleaned;
 }
@@ -108,19 +108,19 @@ async function callFalVoiceClone(params) {
             response.status === 403 ||
             lower.includes("exhausted balance") ||
             lower.includes("user is locked")) {
-            throw new https_1.HttpsError("failed-precondition", "Voice cloning is temporarily unavailable. Our AI provider has no credit left — please try again later.");
+            throw new https_1.HttpsError("failed-precondition", "We couldn't save your voice right now. Please try again later.");
         }
         if (lower.includes("10 second") ||
             lower.includes("too short") ||
             lower.includes("duration")) {
-            throw new https_1.HttpsError("failed-precondition", "Voice sample must be at least 10 seconds. Record again and speak the full prompt.");
+            throw new https_1.HttpsError("failed-precondition", "Please keep reading for at least 10 seconds, then try again.");
         }
-        throw new https_1.HttpsError("internal", "Voice cloning failed. Please try again.");
+        throw new https_1.HttpsError("internal", "We couldn't save your voice right now. Please try again in a moment.");
     }
     const json = (await response.json());
     const voiceId = String(json.custom_voice_id ?? "").trim();
     if (!voiceId) {
-        throw new https_1.HttpsError("internal", "Voice clone returned no voice id.");
+        throw new https_1.HttpsError("internal", "We couldn't save your voice right now. Please try again in a moment.");
     }
     const previewAudioUrl = json.audio?.url?.trim() || undefined;
     return { voiceId, previewAudioUrl };
@@ -274,7 +274,7 @@ exports.cloneVoiceTemplate = (0, https_1.onCall)({
         }
         if (error instanceof https_1.HttpsError)
             throw error;
-        throw new https_1.HttpsError("internal", "Voice cloning failed. Tokens were refunded.");
+        throw new https_1.HttpsError("internal", "We couldn't save your voice right now. Please try again in a moment.");
     }
 });
 //# sourceMappingURL=aiVoiceClone.js.map

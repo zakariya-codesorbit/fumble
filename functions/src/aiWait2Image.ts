@@ -158,10 +158,13 @@ function falHttpsError(status: number, body: string): HttpsError {
   ) {
     return new HttpsError(
       "failed-precondition",
-      "AI image generation is temporarily unavailable. Our image provider has no credit left — please try again later."
+      "AI image generation is temporarily unavailable. Please try again later."
     );
   }
-  return new HttpsError("internal", "Image generation failed. Please try again.");
+  return new HttpsError(
+    "internal",
+    "We couldn't create this image right now. Please try again in a moment."
+  );
 }
 
 async function copyRemoteImageToStorage(params: {
@@ -372,7 +375,7 @@ export const generateWait2AiImage = onCall(
       if (error instanceof HttpsError) throw error;
       throw new HttpsError(
         "internal",
-        "Image generation failed. Tokens were refunded."
+        "We couldn't create this image right now. Please try again in a moment."
       );
     }
   }

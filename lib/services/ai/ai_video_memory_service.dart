@@ -36,9 +36,7 @@ class AiVideoMemoryService {
       throw AiVideoMemoryException(_mapError(e));
     } catch (e, st) {
       debugPrint('AiVideoMemoryService.generate failed: $e\n$st');
-      throw AiVideoMemoryException(
-        'Video generation failed. Please try again.',
-      );
+      throw AiVideoMemoryException(AppConstant.aiVideoFailedGeneric);
     }
   }
 
@@ -77,17 +75,28 @@ class AiVideoMemoryService {
     if (lower.contains('record a memory')) {
       return AppConstant.aiVideoGenerateNeedMemory;
     }
-    if (message.isNotEmpty) return message;
+    // Never surface provider jargon ("rejected", "prompt", etc.).
+    if (lower.contains('rejected') ||
+        lower.contains('provider') ||
+        lower.contains('string_too_long') ||
+        lower.contains('couldn\'t create this video') ||
+        lower.contains('could not create this video')) {
+      return AppConstant.aiVideoUnavailable;
+    }
+    if (message.isNotEmpty &&
+        !lower.contains('fal') &&
+        !lower.contains('kling')) {
+      return message;
+    }
     return switch (e.code) {
-      'unauthenticated' => 'Please sign in again.',
+      'unauthenticated' => AppConstant.pleaseSignInAgain,
       'permission-denied' => 'You do not have access to this encounter.',
-      'failed-precondition' => 'AI video generation is not available yet.',
+      'failed-precondition' => AppConstant.aiVideoUnavailable,
       'resource-exhausted' => 'Too many requests. Try again shortly.',
       'deadline-exceeded' =>
         'Video generation is taking longer than expected. Please try again.',
-      'internal' =>
-        'AI video generation failed. Please try again in a moment.',
-      _ => 'Something went wrong. Please try again.',
+      'internal' => AppConstant.aiVideoFailedGeneric,
+      _ => AppConstant.aiVideoFailedGeneric,
     };
   }
 }

@@ -86,29 +86,29 @@ abstract final class AppConstant {
   static const String voiceDownloading = 'Downloading audio…';
   static const String voiceDownloadFailed = 'Couldn’t download this audio.';
   static const String voiceSaveFailed =
-      'Could not save that voice note. Try again.';
+      'We couldn\'t save your voice right now. Please try again in a moment.';
   static const String voiceUploadFailed =
-      'Couldn’t upload your recording. Check your connection and try again.';
+      'We couldn\'t upload your recording. Please check your connection and try again.';
   static const String voiceUploadDenied =
-      'Fumble couldn’t upload your voice. Sign in again or check Storage permissions.';
+      'We couldn\'t upload your voice. Please sign in again and try once more.';
   static const String voiceUploadCanceled =
       'Voice upload was canceled. Tap Save voice to try again.';
   static const String voiceUploadNetwork =
-      'Upload failed due to a network issue. Try again on a stable connection.';
+      'We couldn\'t upload your recording due to a network issue. Please try again.';
   static const String voiceCloneUnavailable =
-      'Voice saving isn’t available right now. Please try again in a moment.';
+      'We couldn\'t save your voice right now. Please try again in a moment.';
   static const String voiceReviewHint =
       'Saving stores this recording as your voice file for every dialogue video.';
   static String voiceSecondsRecorded(int seconds) =>
       '${seconds}S RECORDED';
   static const String voiceTooShort =
-      'Keep reading for at least 10 seconds so we can clone your voice.';
+      'Please keep reading for at least 10 seconds, then try again.';
   static const String voiceRecordFailed =
-      'Couldn’t capture that recording. Try again.';
+      'We couldn\'t capture that recording. Please try again.';
   static const String voiceCloneFailed =
-      'Couldn’t create your voice clone. Try again.';
+      'We couldn\'t save your voice right now. Please try again in a moment.';
   static const String voiceCloneTimeout =
-      'Voice cloning timed out. Please try again.';
+      'Saving your voice is taking longer than expected. Please try again.';
   static const String notEnoughAiCoins =
       'Not enough AI coins. Earn or buy more to continue.';
   static String voiceRecordingTimer(int seconds, int minSeconds) =>
@@ -292,7 +292,11 @@ abstract final class AppConstant {
   static const String halfFumbleAiImageLockedToast =
       'AI Image Memory saved for this Half Fumble.';
   static const String aiImageProviderNoCredit =
-      'AI image generation is temporarily unavailable. Our image provider has no credit left — please try again later.';
+      'AI image generation is temporarily unavailable. Please try again later.';
+  static const String aiImageUnavailable =
+      'We couldn\'t create this image right now. Please try again in a moment.';
+  static const String aiImageFailedGeneric =
+      'Something went wrong while creating your image. Please try again later.';
   static const String aiVideoGenerateNeedMemory =
       'Record a memory before generating an AI video.';
   static const String aiVideoNeedLockedImage =
@@ -300,7 +304,11 @@ abstract final class AppConstant {
   static const String aiVideoLockedToast =
       'AI Video Memory saved for this Fumble.';
   static const String aiVideoProviderNoCredit =
-      'AI video generation is temporarily unavailable. Our video provider has no credit left — please try again later.';
+      'AI video generation is temporarily unavailable. Please try again later.';
+  static const String aiVideoUnavailable =
+      'We couldn\'t create this video right now. Please try again in a moment.';
+  static const String aiVideoFailedGeneric =
+      'Something went wrong while creating your video. Please try again later.';
 
   /// Rotating status lines shown while AI Image Memory is generating.
   static const List<String> aiImageGeneratingMessages = [
@@ -395,11 +403,11 @@ abstract final class AppConstant {
   static const String wait2MediaTooLarge =
       'Each photo must be under 8 MB.';
   static const String wait2ImageFailed =
-      'Image generation failed. Please try again.';
+      'We couldn\'t create this image right now. Please try again in a moment.';
   static const String wait2VideoFailed =
-      'Video generation failed. Please try again.';
+      'We couldn\'t create this video right now. Please try again in a moment.';
   static const String wait2VideoTimeout =
-      'Video generation is taking longer than expected. Please try again.';
+      'Creating your video is taking longer than expected. Please try again.';
   static const String wait2GeneratingImage = 'Creating your image…';
   static const String wait2GeneratingVideo = 'Creating your video memory…';
   static const String wait2Uploading = 'Uploading your media…';

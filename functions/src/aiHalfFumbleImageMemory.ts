@@ -207,12 +207,12 @@ async function callFalGenerate(params: {
     ) {
       throw new HttpsError(
         "failed-precondition",
-        "AI image generation is temporarily unavailable. Our image provider has no credit left — please try again later."
+        "AI image generation is temporarily unavailable. Please try again later."
       );
     }
     throw new HttpsError(
       "internal",
-      "Image generation failed. Please try again."
+      "We couldn't create this image right now. Please try again in a moment."
     );
   }
 
@@ -536,7 +536,7 @@ export const generateHalfFumbleAiImageMemory = onCall(
       if (error instanceof HttpsError) throw error;
       throw new HttpsError(
         "internal",
-        "Image generation failed. Tokens were refunded."
+        "We couldn't create this image right now. Please try again in a moment."
       );
     }
   }
