@@ -16,10 +16,10 @@ import 'package:fumble/services/ai/wait_2_ai_image_service.dart';
 import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/storage/wait2_media_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
-import 'package:fumble/utils/ai_prompt_validator.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/utils/wait2_story_prompt_validator.dart';
 import 'package:fumble/view/screens/connections_screen/components/ai_image_generating_overlay.dart';
 import 'package:fumble/view/screens/connections_screen/wait2_preset_detail_screen.dart';
 import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_actions.dart';
@@ -150,12 +150,13 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
     if (_generating || _uploading) return;
     if (!await NetworkGuard.ensureOnline()) return;
     final prompt = _prompt.text.trim();
-    final promptIssue = AiPromptValidator.validate(prompt);
-    if (promptIssue != null) {
+    final story = Wait2StoryPromptValidator.validate(prompt);
+    if (!story.canGenerate) {
+      final hints = story.missingHints;
       showAppToast(
-        promptIssue == AiPromptIssue.tooShort
-            ? AppConstant.wait2NeedPrompt
-            : AppConstant.aiPromptNeedMeaningful,
+        hints.isEmpty
+            ? AppConstant.wait2NeedCompleteStory
+            : hints.join(' '),
         isError: true,
       );
       return;
@@ -244,10 +245,22 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
   Widget build(BuildContext context) {
     final creationsAsync = ref.watch(wait2CreationsProvider);
     final creations = creationsAsync.valueOrNull ?? const <Wait2Creation>[];
-    final busy = _generating || _uploading;
+    // Survive tab switches: Firestore pending/running jobs keep the loader up
+    // even if local `_generating` was reset when this widget rebuilt.
+    final remoteRunning =
+        creations.where((c) => c.isRunning).toList(growable: false);
+    final busy = _generating || _uploading || remoteRunning.isNotEmpty;
+    final remoteRunningIsImage =
+        remoteRunning.isNotEmpty ? remoteRunning.first.isImage : null;
+    final story = Wait2StoryPromptValidator.validate(_prompt.text);
+    final canGenerateStory = story.canGenerate;
 
-    return ListView(
+    return GestureDetector(
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      behavior: HitTestBehavior.opaque,
+      child: ListView(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         _PillSegmentedControl<_Wait2Mode>(
           leftValue: _Wait2Mode.makeYourOwn,
@@ -255,7 +268,10 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
           leftLabel: AppConstant.wait2MakeYourOwn,
           rightLabel: AppConstant.wait2PresetVideos,
           selected: _mode,
-          onChanged: (mode) => setState(() => _mode = mode),
+          onChanged: (mode) {
+            FocusManager.instance.primaryFocus?.unfocus();
+            setState(() => _mode = mode);
+          },
         ),
         16.height,
         if (_mode == _Wait2Mode.makeYourOwn) ...[
@@ -275,7 +291,12 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
             }),
             onAddReference: _addImages,
             onRecordTap: busy || _voiceStarting ? null : _toggleVoice,
-            onGenerate: busy || _listening || _voiceStarting ? null : _onGenerate,
+            onGenerate: busy ||
+                    _listening ||
+                    _voiceStarting ||
+                    !canGenerateStory
+                ? null
+                : _onGenerate,
             pickedImages: _pickedImages,
             onRemovePicked: _removePickedAt,
           ),
@@ -284,9 +305,10 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
             creations: creations,
             pageIndex: _resultIndex,
             pageController: _resultPageController,
-            generating: _generating,
+            generating: _generating || remoteRunning.isNotEmpty,
             uploading: _uploading,
-            isAiImageMode: _mediaSource == _MediaSource.generateWithAi,
+            isAiImageMode: remoteRunningIsImage ??
+                (_mediaSource == _MediaSource.generateWithAi),
             onPageChanged: (index) => setState(() => _resultIndex = index),
             onPrevious: () {
               if (_resultIndex <= 0) return;
@@ -311,6 +333,7 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
             ),
           ),
       ],
+    ),
     );
   }
 }
@@ -468,102 +491,15 @@ class _TypeItCard extends StatelessWidget {
   final bool isVoiceStarting;
   final bool enabled;
 
-  bool _hasAny(String text, List<String> needles) {
-    final lower = text.toLowerCase();
-    return needles.any(lower.contains);
-  }
-
-  /// Word-ish match so short tokens like "me" / "us" don't hit "time" / "just".
-  bool _hasWord(String text, List<String> words) {
-    final lower = ' ${text.toLowerCase()} ';
-    return words.any((w) => lower.contains(' ${w.toLowerCase()} '));
-  }
-
-  int _wordCount(String value) {
-    return value
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .length;
-  }
-
   @override
   Widget build(BuildContext context) {
     // Base44: rounded-xl border border-[#D9A52A]/25 bg-black/40 p-3
+    // Re-validate live from the controller so checklist tracks every edit.
     return AnimatedBuilder(
       animation: promptController,
       builder: (context, _) {
-        // Same approach as Full Fumble memory checks: local keyword heuristics
-        // (not a live AI call) so each cue can light up as the prompt is typed.
-        final text = promptController.text;
-        final words = _wordCount(text);
-        final whereDone = words >= 2 ||
-            _hasAny(text, const [
-              ' in ',
-              ' at ',
-              ' near ',
-              'from ',
-              'italy',
-              'paris',
-              'london',
-              'city',
-              'street',
-              'beach',
-              'hotel',
-              'cafe',
-              'restaurant',
-              'park',
-              'home',
-              'office',
-              'trip',
-              'abroad',
-              'airport',
-              'bar',
-              'club',
-            ]);
-        final whoDone = _hasWord(text, const [
-              'me',
-              'myself',
-              'alone',
-              'us',
-              'we',
-              'friend',
-              'friends',
-              'partner',
-              'family',
-              'girlfriend',
-              'boyfriend',
-              'wife',
-              'husband',
-              'people',
-            ]) ||
-            _hasAny(text, const [
-              'just me',
-              'with my',
-              'with a',
-              'on screen',
-            ]);
-        final whatDone = _hasAny(text, const [
-          'doing',
-          'sightseeing',
-          'exploring',
-          'walking',
-          'eating',
-          'drinking',
-          'dancing',
-          'shopping',
-          'hanging',
-          'enjoying',
-          'visiting',
-          'working',
-          'playing',
-          'traveling',
-          'travelling',
-          'chilling',
-          'celebrating',
-          'meeting',
-          'talking',
-        ]);
+        final live = Wait2StoryPromptValidator.validate(promptController.text);
+        final showHints = promptController.text.trim().isNotEmpty;
 
         return Container(
           width: double.infinity,
@@ -598,20 +534,38 @@ class _TypeItCard extends StatelessWidget {
                 children: [
                   _ChecklistRow(
                     label: AppConstant.wait2WhereTheyAre,
-                    done: whereDone,
+                    done: live.whereDone,
+                    hint: showHints && !live.whereDone
+                        ? AppConstant.wait2MissingWhereHint
+                        : null,
                   ),
                   const SizedBox(height: 6),
                   _ChecklistRow(
                     label: AppConstant.wait2WhosIncluded,
-                    done: whoDone,
+                    done: live.whoDone,
+                    hint: showHints && !live.whoDone
+                        ? AppConstant.wait2MissingWhoHint
+                        : null,
                   ),
                   const SizedBox(height: 6),
                   _ChecklistRow(
                     label: AppConstant.wait2WhatYouAreDoing,
-                    done: whatDone,
+                    done: live.whatDone,
+                    hint: showHints && !live.whatDone
+                        ? AppConstant.wait2MissingWhatHint
+                        : null,
                   ),
                 ],
               ),
+              if (showHints && live.gibberish) ...[
+                8.height,
+                AppConstant.aiPromptNeedMeaningful.toText(
+                  color: AppColors.error,
+                  fontSize: 11,
+                  fontWeight: AppStyle.w500,
+                  maxLine: 3,
+                ),
+              ],
               8.height,
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -624,6 +578,8 @@ class _TypeItCard extends StatelessWidget {
                       maxLines: 6,
                       cursorColor: AppColors.primary,
                       onChanged: onPromptChanged,
+                      onTapOutside: (_) =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
                       inputFormatters: [LengthLimitingTextInputFormatter(400)],
                       style: TextStyle(
                         fontSize: 14,
@@ -673,7 +629,9 @@ class _TypeItCard extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: AppConstant.wait2WordCount(wordCount).toText(
-                  color: AppColors.textSecondary.withValues(alpha: 0.70),
+                  color: wordCount > AppConstant.wait2MaxWords
+                      ? AppColors.error
+                      : AppColors.textSecondary.withValues(alpha: 0.70),
                   fontSize: 10,
                   fontWeight: AppStyle.w400,
                 ),
@@ -687,10 +645,15 @@ class _TypeItCard extends StatelessWidget {
 }
 
 class _ChecklistRow extends StatelessWidget {
-  const _ChecklistRow({required this.label, this.done = false});
+  const _ChecklistRow({
+    required this.label,
+    this.done = false,
+    this.hint,
+  });
 
   final String label;
   final bool done;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -714,20 +677,34 @@ class _ChecklistRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.check_rounded, size: 12, color: check),
-          6.width,
-          Expanded(
-            child: label.toText(
-              color: labelColor,
-              fontSize: 10,
-              fontWeight: AppStyle.w600,
-              letterSpacing: 0.6,
-              maxLine: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+          Row(
+            children: [
+              Icon(Icons.check_rounded, size: 12, color: check),
+              6.width,
+              Expanded(
+                child: label.toText(
+                  color: labelColor,
+                  fontSize: 10,
+                  fontWeight: AppStyle.w600,
+                  letterSpacing: 0.6,
+                  maxLine: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
+          if (hint != null) ...[
+            4.height,
+            hint!.toText(
+              color: AppColors.textSecondary,
+              fontSize: 10,
+              fontWeight: AppStyle.w400,
+              maxLine: 2,
+            ),
+          ],
         ],
       ),
     );
@@ -1005,6 +982,18 @@ class _Wait2CreationsPreview extends StatelessWidget {
                                         ),
                                       ),
                                     ),
+                                  );
+                                }
+                                // Never surface raw "running"/"pending" — show
+                                // the same branded loader used while generating.
+                                if (item.isRunning) {
+                                  return AiImageGeneratingOverlay(
+                                    messages: item.isImage
+                                        ? AppConstant.aiImageGeneratingMessages
+                                        : AppConstant.aiVideoGeneratingMessages,
+                                    icon: item.isImage
+                                        ? AppIcons.autoAwesome
+                                        : null,
                                   );
                                 }
                                 return Center(

@@ -403,6 +403,16 @@ abstract final class AppConstant {
   static const String generateVideoMemory = 'Generate Video Memory';
   static const String wait2NeedPrompt =
       'Write a short story before generating.';
+  static const String wait2MissingWhereHint =
+      'Describe where the scene takes place.';
+  static const String wait2MissingWhoHint =
+      "Tell us who's included in the scene.";
+  static const String wait2MissingWhatHint =
+      'Describe what is happening in the scene.';
+  static const String wait2PromptTooLong =
+      'Keep your story to 45 words or fewer.';
+  static const String wait2NeedCompleteStory =
+      "Your story needs where you are, who's included, and what you're doing.";
   static const String wait2NeedGalleryPhotos =
       'Add at least one photo from your gallery.';
   static const String wait2TooManyImages = 'You can add up to 6 images.';
