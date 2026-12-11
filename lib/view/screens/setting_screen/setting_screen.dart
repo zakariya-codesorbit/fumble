@@ -81,24 +81,25 @@ class SettingScreen extends ConsumerWidget {
                   icon: AppIcons.block,
                   onTap: () => push(AppRoutes.blockedUsers),
                 ),
-                SettingActionItem(
-                  label: AppConstant.contactSupport,
-                  icon: AppIcons.support,
-                  onTap: () async {
-                    final uri = Uri(
-                      scheme: 'mailto',
-                      path: AppUrls.supportEmail,
-                      queryParameters: {
-                        'subject': 'Fumble support',
-                      },
-                    );
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(uri);
-                    } else {
-                      showAppToast(AppConstant.somethingWrong, isError: true);
-                    }
-                  },
-                ),
+                if (AppUrls.supportEmail.trim().isNotEmpty)
+                  SettingActionItem(
+                    label: AppConstant.contactSupport,
+                    icon: AppIcons.support,
+                    onTap: () async {
+                      final uri = Uri(
+                        scheme: 'mailto',
+                        path: AppUrls.supportEmail.trim(),
+                        queryParameters: {
+                          'subject': 'Fumble support',
+                        },
+                      );
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri);
+                      } else {
+                        showAppToast(AppConstant.somethingWrong, isError: true);
+                      }
+                    },
+                  ),
               ],
             ),
             24.height,

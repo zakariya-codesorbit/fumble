@@ -1,8 +1,5 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 
-import '../../core/config/app_urls.dart';
 import '../../data/db/local_prefs.dart';
 import '../../data/models/user_profile.dart';
 import '../../data/repositories/user_repository.dart';
@@ -13,27 +10,18 @@ import '../crashlytics/crashlytics_service.dart';
 class AuthService {
   AuthService({
     FirebaseAuth? auth,
-    FirebaseFunctions? functions,
     required UserRepository userRepository,
     AnalyticsService? analytics,
     CrashlyticsService? crashlytics,
   })  : _auth = auth ?? FirebaseAuth.instance,
-        _functions = functions ??
-            FirebaseFunctions.instanceFor(region: 'us-central1'),
         _users = userRepository,
         _analytics = analytics ?? AnalyticsService.instance,
         _crashlytics = crashlytics ?? CrashlyticsService.instance;
 
   final FirebaseAuth _auth;
-  final FirebaseFunctions _functions;
   final UserRepository _users;
   final AnalyticsService _analytics;
   final CrashlyticsService _crashlytics;
-
-  ActionCodeSettings get _emailActionCodeSettings => ActionCodeSettings(
-        url: AppUrls.authEmailContinueUrl,
-        handleCodeInApp: false,
-      );
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
@@ -54,33 +42,11 @@ class AuthService {
     await _auth.currentUser?.getIdToken(true);
   }
 
-  /// Prefers branded HTML mail from Cloud Functions (Resend). Falls back to
-  /// Firebase Auth's default template if the callable is unavailable.
+  /// Firebase Auth's own verification email.
   Future<void> sendEmailVerification() async {
     final user = currentUser;
     if (user == null || user.emailVerified) return;
-
-    try {
-      final callable = _functions.httpsCallable(
-        'sendFumbleVerificationEmail',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-      );
-      final result = await callable.call(<String, dynamic>{});
-      final data = Map<String, dynamic>.from(result.data as Map? ?? const {});
-      debugPrint('[Auth] sendFumbleVerificationEmail result=$data');
-      return;
-    } on FirebaseFunctionsException catch (e) {
-      debugPrint(
-        '[Auth] sendFumbleVerificationEmail failed '
-        'code=${e.code} message=${e.message} — falling back to Auth SDK',
-      );
-    } catch (e) {
-      debugPrint(
-        '[Auth] sendFumbleVerificationEmail unexpected: $e — falling back',
-      );
-    }
-
-    await user.sendEmailVerification(_emailActionCodeSettings);
+    await user.sendEmailVerification();
   }
 
   Future<UserProfile> signUp({
@@ -101,12 +67,7 @@ class AuthService {
         );
       }
       await user.updateDisplayName(name.trim());
-      try {
-        // Uses branded Cloud Function mail (falls back to Auth SDK).
-        await sendEmailVerification();
-      } catch (_) {
-        // Non-fatal — invite acceptance still checks emailVerified.
-      }
+      await sendEmailVerification();
       final profile = await _users.createUserProfile(
         uid: user.uid,
         name: name,
@@ -116,6 +77,14 @@ class AuthService {
       await _analytics.logSignup();
       return profile;
     } on FirebaseAuthException catch (e, st) {
+      if (e.code == 'email-already-in-use') {
+        final existing = await _resendVerificationForExistingAccount(
+          name: name,
+          email: email,
+          password: password,
+        );
+        if (existing != null) return existing;
+      }
       await _crashlytics.recordError(e, st, reason: 'auth_signup_failed');
       rethrow;
     } catch (e, st) {
@@ -131,6 +100,44 @@ class AuthService {
         );
       }
       rethrow;
+    }
+  }
+
+  /// An earlier signup created the Auth user but the verification mail never
+  /// arrived. Sign in with the password they just typed, send the link, and
+  /// sign back out. Returns null when the password is wrong or the email is
+  /// already verified.
+  Future<UserProfile?> _resendVerificationForExistingAccount({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final credential = await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      final user = credential.user;
+      if (user == null) return null;
+      await user.reload();
+      final refreshed = _auth.currentUser ?? user;
+      if (refreshed.emailVerified) {
+        await _auth.signOut();
+        return null;
+      }
+      await sendEmailVerification();
+      final uid = refreshed.uid;
+      final existing = await _users.loadUserProfile(uid);
+      await _auth.signOut();
+      return existing ??
+          UserProfile(
+            uid: uid,
+            name: name.trim(),
+            email: email.trim(),
+            fumbleCode: '',
+          );
+    } on FirebaseAuthException {
+      return null;
     }
   }
 
@@ -153,7 +160,14 @@ class AuthService {
       await user.reload();
       final refreshed = _auth.currentUser ?? user;
       if (!refreshed.emailVerified) {
+        Object? sendError;
+        try {
+          await sendEmailVerification();
+        } catch (e) {
+          sendError = e;
+        }
         await _auth.signOut();
+        if (sendError != null) throw sendError;
         throw FirebaseAuthException(
           code: 'email-not-verified',
           message: AppConstant.authEmailNotVerified,
@@ -183,34 +197,9 @@ class AuthService {
     }
   }
 
-  /// Prefers branded HTML reset mail from Cloud Functions. Falls back to
-  /// Firebase Auth's default template if the callable is unavailable.
+  /// Firebase Auth's own password-reset email.
   Future<void> sendPasswordReset(String email) async {
-    final trimmed = email.trim();
-    try {
-      final callable = _functions.httpsCallable(
-        'sendFumblePasswordResetEmail',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-      );
-      final result = await callable.call(<String, dynamic>{'email': trimmed});
-      final data = Map<String, dynamic>.from(result.data as Map? ?? const {});
-      debugPrint('[Auth] sendFumblePasswordResetEmail result=$data');
-      return;
-    } on FirebaseFunctionsException catch (e) {
-      debugPrint(
-        '[Auth] sendFumblePasswordResetEmail failed '
-        'code=${e.code} message=${e.message} — falling back to Auth SDK',
-      );
-    } catch (e) {
-      debugPrint(
-        '[Auth] sendFumblePasswordResetEmail unexpected: $e — falling back',
-      );
-    }
-
-    await _auth.sendPasswordResetEmail(
-      email: trimmed,
-      actionCodeSettings: _emailActionCodeSettings,
-    );
+    await _auth.sendPasswordResetEmail(email: email.trim());
   }
 
   Future<void> logout() async {

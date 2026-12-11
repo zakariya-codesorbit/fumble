@@ -3,6 +3,9 @@ abstract final class AppUrls {
   AppUrls._();
 
   static const String websiteOrigin = 'https://myfumble.com';
+
+  /// Firebase project's default hosting / Auth domain. Auth emails use this
+  /// domain on their own and do not pass a custom continue URL.
   static const String privacyPolicyUrl = '$websiteOrigin/privacy-policy';
   static const String termsOfServiceUrl = '$websiteOrigin/terms-of-use';
   static const String deleteAccountUrl = '$websiteOrigin/delete-account/';
@@ -19,8 +22,7 @@ abstract final class AppUrls {
 
   /// Replace with the published App Store ID when available.
   static const String iosAppId = '6838681831';
-  static String get appStoreUrl =>
-      'https://apps.apple.com/app/id$iosAppId';
+  static String get appStoreUrl => 'https://apps.apple.com/app/id$iosAppId';
   static String get appStoreReviewUrl =>
       'https://apps.apple.com/app/id$iosAppId?action=write-review';
 

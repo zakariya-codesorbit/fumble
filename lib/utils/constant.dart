@@ -656,7 +656,7 @@ abstract final class AppConstant {
       'A verification link has been sent to your email. Please verify your email, then log in to continue.';
   static const String verifyEmailSignupCta = 'Login';
   static const String authEmailNotVerified =
-      'Please verify your email before logging in. Check your inbox for the link.';
+      'Please verify your email before logging in. We just sent a new link to your inbox.';
   static const String fumbledOn = 'Fumbled';
 
   static String halfFumbleShareMessage({

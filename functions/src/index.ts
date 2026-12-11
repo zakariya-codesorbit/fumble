@@ -28,10 +28,6 @@ export {
 export { generatePlaygroundAiVideo } from "./aiPlaygroundVideo";
 export { seedCatalogPresets } from "./seedCatalogPresets";
 export { cloneVoiceTemplate } from "./aiVoiceClone";
-export {
-  sendFumbleVerificationEmail,
-  sendFumblePasswordResetEmail,
-} from "./sendAuthEmails";
 
 const db = admin.firestore();
 
