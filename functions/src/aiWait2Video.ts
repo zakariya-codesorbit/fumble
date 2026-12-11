@@ -8,6 +8,7 @@ import {
   buildSpokenDialogueLine,
   ensureOwnerKlingVoiceId,
 } from "./voiceDialogue";
+import { resolveWait2Preset, ResolvedWait2Preset } from "./presetResolve";
 
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
@@ -419,6 +420,718 @@ export const generateWait2AiVideo = onCall(
       };
     } catch (error) {
       console.error("generateWait2AiVideo failed", error);
+      await refundTokens({
+        uid,
+        amount: VIDEO_GENERATION_TOKEN_COST,
+        creationRef,
+        reason: "generation_failed",
+      });
+      if (error instanceof HttpsError) throw error;
+      throw new HttpsError(
+        "internal",
+        "Video generation failed. Tokens were refunded."
+      );
+    }
+  }
+);
+
+/** Stage 1 — dual-ref identity transfer onto the preset still. */
+const FAL_PRESET_IMAGE_MODEL_ID = "fal-ai/flux-pro/kontext/max/multi";
+const FAL_PRESET_IMAGE_ENDPOINT = `https://fal.run/${FAL_PRESET_IMAGE_MODEL_ID}`;
+const FAL_PRESET_IMAGE_GUIDANCE = 4.5;
+
+/**
+ * Stage 1 prompt: Image 1 = original preset scene, Image 2 = profile identity.
+ */
+function buildWait2PresetImagePrompt(input: {
+  title: string;
+  subtitle: string;
+  place: string;
+  note: string;
+  fumblerName: string;
+}): string {
+  const name = input.fumblerName.trim() || "the Fumbler";
+  const title = input.title.trim() || "this adventure";
+  const place = input.place.trim();
+  const note = input.note.trim();
+  const subtitle = input.subtitle.trim();
+
+  return [
+    "Create a photorealistic personalized version of the original Wait 2 preset image.",
+    "Image 1 is the ORIGINAL PRESET SCENE — environment, clothing, pose, background, lighting, camera composition, and styling. Preserve it.",
+    `Image 2 is the ONLY identity reference for ${name}. Replace the original human subject's face/identity in Image 1 with ${name}.`,
+    `Preserve ${name}'s recognizable facial identity exactly: face shape, eyes, eyebrows, nose, lips, skin tone and texture, age appearance, hairline, hairstyle, hair color, facial hair if present, glasses, and distinctive features.`,
+    "Do not beautify, redesign, age, de-age, or reinterpret the face. Do not blend with another identity.",
+    "Integrate the face naturally into the preset scene — match lighting, shadows, perspective, skin texture, and color. Do not paste a flat face overlay.",
+    "Preserve the original clothing, body pose, positioning, environment, background, objects, surroundings, camera angle, and cinematic look.",
+    "Show exactly ONE human subject. Do not invent additional people.",
+    "Do not change the scene into a different location or story.",
+    `Preset: ${title}.`,
+    place ? `Location context: ${place}.` : "",
+    note ? `Action context: ${note}` : "",
+    subtitle ? `Mood: ${subtitle}.` : "",
+    "Use scene context only to reinforce the preset; it must not override Image 1's composition.",
+    "Output a vertical 9:16 portrait still suitable as a video start frame. No text, logos, or watermarks.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Stage 2 prompt: animate the personalized still (start frame) into 8s video.
+ */
+function buildWait2PresetVideoPrompt(input: {
+  title: string;
+  subtitle: string;
+  place: string;
+  note: string;
+  fumblerName: string;
+  spokenLine?: string | null;
+}): string {
+  const name = input.fumblerName.trim() || "the Fumbler";
+  const title = input.title.trim() || "this adventure";
+  const place = input.place.trim() || "the original location";
+  const note = input.note.trim() || "the original action";
+  const subtitle = input.subtitle.trim() || "the original mood";
+  const spoken = (input.spokenLine ?? "").trim();
+  const audioRule = spoken
+    ? `Audio: @Element1 speaks using @Voice1, saying exactly: "${spoken}". Keep ambient sound under the dialogue. Lip-sync the speaker.`
+    : "Natural motion and ambient audio. Do not invent unrelated events.";
+
+  const prompt = [
+    "Generate one 8-second photorealistic vertical 9:16 video that continues the personalized start image as the first frame.",
+    `The start image already shows ${name} inside the Wait 2 preset "${title}". Keep that identity locked for the entire clip.`,
+    "Animate the scene naturally so it looks like the personalized preset image has come to life.",
+    "Preserve the scene, environment, clothing, styling, and visual atmosphere from the start image.",
+    `Action should fit the preset: Setting: ${place}. Action: ${note} Mood: ${subtitle}.`,
+    "Use believable body movement, facial expressions, and environmental motion appropriate to the preset. Do not invent a different story, location, or sequence.",
+    "Maintain realistic anatomy, stable facial features during motion, and consistent proportions. Avoid identity drift, distorted hands, flickering, or artificial motion.",
+    audioRule,
+    "No text overlays, logos, captions, or watermarks. No added people or unrelated activities.",
+    "PRIORITY: identity continuity with the start image → preserve preset scene → natural motion → cinematic quality.",
+  ].join(" ");
+
+  return prompt.length <= FAL_VIDEO_PROMPT_MAX_CHARS
+    ? prompt
+    : prompt.slice(0, FAL_VIDEO_PROMPT_MAX_CHARS);
+}
+
+async function callFalPresetPersonalizedImage(params: {
+  apiKey: string;
+  prompt: string;
+  presetImageUrl: string;
+  profilePhotoUrl: string;
+}): Promise<{ imageUrl: string; seed?: number }> {
+  const response = await fetch(FAL_PRESET_IMAGE_ENDPOINT, {
+    method: "POST",
+    headers: {
+      Authorization: `Key ${params.apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      prompt: params.prompt,
+      // Image 1 = scene blueprint, Image 2 = identity.
+      image_urls: [params.presetImageUrl, params.profilePhotoUrl],
+      aspect_ratio: "9:16",
+      num_images: 1,
+      output_format: "jpeg",
+      safety_tolerance: "2",
+      guidance_scale: FAL_PRESET_IMAGE_GUIDANCE,
+      enhance_prompt: false,
+    }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    console.error(
+      "Fal Wait2 preset image error",
+      response.status,
+      body.slice(0, 500)
+    );
+    const lower = body.toLowerCase();
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      lower.includes("exhausted balance") ||
+      lower.includes("user is locked")
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "AI image generation is temporarily unavailable. Please try again later."
+      );
+    }
+    throw new HttpsError(
+      "internal",
+      "We couldn't personalize this preset image right now. Please try again in a moment."
+    );
+  }
+
+  const json = (await response.json()) as {
+    images?: Array<{ url?: string }>;
+    seed?: number;
+  };
+  const imageUrl = json.images?.[0]?.url?.trim() ?? "";
+  if (!imageUrl) {
+    throw new HttpsError("internal", "Image generation returned no image.");
+  }
+  return { imageUrl, seed: json.seed };
+}
+
+async function copyRemoteImageToStorage(params: {
+  sourceUrl: string;
+  storagePath: string;
+}): Promise<{ downloadUrl: string }> {
+  const res = await fetch(params.sourceUrl);
+  if (!res.ok) {
+    throw new HttpsError("internal", "Could not download generated image.");
+  }
+  const contentType = res.headers.get("content-type") || "image/jpeg";
+  const buffer = Buffer.from(await res.arrayBuffer());
+  const file = bucket().file(params.storagePath);
+  await file.save(buffer, {
+    metadata: {
+      contentType,
+      metadata: { purpose: "wait2PresetPersonalizedImage" },
+    },
+    resumable: false,
+  });
+  const token = randomUUID();
+  await file.setMetadata({
+    metadata: {
+      firebaseStorageDownloadTokens: token,
+      purpose: "wait2PresetPersonalizedImage",
+    },
+  });
+  const encoded = encodeURIComponent(params.storagePath);
+  return {
+    downloadUrl:
+      `https://firebasestorage.googleapis.com/v0/b/${bucket().name}/o/` +
+      `${encoded}?alt=media&token=${token}`,
+  };
+}
+
+/**
+ * Video presets — identity replacement on the original clip.
+ *
+ * Fal documents `kling/v4/video-to-video/edit` as "Edit a video with Kling 4.0
+ * Omni Video (the input is the base video)": `video_url` is @Video1, reference
+ * photos are @Image1…, and `keep_audio` preserves the source soundtrack. That is
+ * a real source-video edit endpoint, unlike reference-to-video (which only uses
+ * references as inspiration), so it is the only model used for video presets.
+ */
+const FAL_PRESET_EDIT_MODEL_ID = "kling/v4/video-to-video/edit";
+const FAL_PRESET_EDIT_QUEUE_BASE = `https://queue.fal.run/${FAL_PRESET_EDIT_MODEL_ID}`;
+
+type Wait2Source =
+  | { kind: "image"; url: string }
+  | { kind: "video"; url: string };
+
+function pickWait2Source(preset: ResolvedWait2Preset): Wait2Source {
+  if (preset.mediaType === "video") {
+    if (!preset.videoUrl) {
+      throw new HttpsError(
+        "failed-precondition",
+        "This preset has no source video to edit."
+      );
+    }
+    return { kind: "video", url: preset.videoUrl };
+  }
+  if (!preset.imageUrl) {
+    throw new HttpsError(
+      "failed-precondition",
+      "This preset has no source image to personalize."
+    );
+  }
+  return { kind: "image", url: preset.imageUrl };
+}
+
+/**
+ * Identity-swap prompt for Kling video-to-video/edit.
+ * @Video1 = original preset clip, @Image1 = profile photograph.
+ */
+function buildWait2PresetVideoEditPrompt(input: {
+  title: string;
+  subtitle: string;
+  place: string;
+  note: string;
+  fumblerName: string;
+}): string {
+  const name = input.fumblerName.trim() || "the Fumbler";
+  const title = input.title.trim() || "this adventure";
+  const place = input.place.trim() || "the original location";
+  const note = input.note.trim() || "the original action";
+  const subtitle = input.subtitle.trim() || "the original mood";
+
+  const prompt = [
+    "Create an 8-second photorealistic vertical 9:16 video using the supplied original preset video @Video1 as the primary visual and motion reference.",
+    "",
+    "IDENTITY REPLACEMENT:",
+    `The supplied profile photograph @Image1 belongs to ${name}. Replace the original human subject in the preset video @Video1 with ${name}, using the photograph @Image1 as the identity reference.`,
+    "",
+    `Preserve ${name}'s recognizable facial identity, facial structure, skin tone, hairstyle, and other defining features throughout the entire video. The resulting person must consistently look like the person in the supplied photograph @Image1.`,
+    "",
+    "ORIGINAL VIDEO PRESERVATION:",
+    "Treat the original preset video @Video1 as the source blueprint. Preserve its original scene, environment, background, subject positioning, body movement, gestures, action, camera movement, framing, shot composition, timing, and visual atmosphere as closely as the model allows.",
+    "",
+    `The replacement person (${name}) must perform the same action as the original person. Match the original subject's body orientation, movement, interaction with the environment, and timing.`,
+    "",
+    "Do not invent a different story, location, activity, or sequence of events. Do not turn the preset into a loosely inspired recreation.",
+    "",
+    "NATURAL HUMAN MOVEMENT:",
+    "Maintain realistic anatomy, natural facial expressions, believable body movement, accurate hand and finger positioning, and consistent proportions.",
+    "",
+    "Ensure the replacement person's face remains stable during movement, including head turns, changes in expression, and camera movement.",
+    "",
+    "Avoid unnatural facial animation, identity drift, distorted hands, duplicated body parts, flickering, sudden appearance changes, and artificial-looking motion.",
+    "",
+    "SCENE CONTEXT:",
+    `Preset: ${title}`,
+    `Location: ${place}`,
+    `Action context: ${note}`,
+    `Mood: ${subtitle}`,
+    "",
+    "Use this information to reinforce the original preset's intended scene. It must not override the original video's visual composition or action.",
+    "",
+    "CAMERA AND VISUAL QUALITY:",
+    "Preserve the source video's camera perspective, movement, lighting direction, depth of field, and cinematic style. Maintain temporal consistency between frames.",
+    "",
+    "OUTPUT:",
+    "- Duration: 8 seconds.",
+    "- Aspect ratio: 9:16 vertical portrait.",
+    "- Photorealistic cinematic quality.",
+    "- One consistent replacement identity throughout.",
+    "- No unnecessary scene transitions.",
+    "- No added people or unrelated activities.",
+    "- No text overlays, logos, captions, or watermarks.",
+    "",
+    "PRIORITY ORDER:",
+    "1. Accurate replacement of the original human identity.",
+    "2. Preservation of the original video's action and movement.",
+    "3. Preservation of the original environment and camera composition.",
+    "4. Natural human anatomy and realistic motion.",
+    "5. Consistent cinematic quality.",
+  ].join("\n");
+
+  return prompt.length <= FAL_VIDEO_PROMPT_MAX_CHARS
+    ? prompt
+    : prompt.slice(0, FAL_VIDEO_PROMPT_MAX_CHARS);
+}
+
+async function callFalPresetVideoEdit(params: {
+  apiKey: string;
+  prompt: string;
+  presetVideoUrl: string;
+  profilePhotoUrl: string;
+}): Promise<{ videoUrl: string; requestId?: string }> {
+  const body: Record<string, unknown> = {
+    prompt: params.prompt,
+    // @Video1 — the base clip that is edited.
+    video_url: params.presetVideoUrl,
+    // @Image1 — identity reference.
+    image_urls: [params.profilePhotoUrl],
+    duration: VIDEO_DURATION_SECONDS,
+    aspect_ratio: VIDEO_ASPECT_RATIO,
+    resolution: "1080p",
+    // Keep the original soundtrack (cannot be combined with cloned voices).
+    keep_audio: true,
+  };
+
+  const submitRes = await fetch(FAL_PRESET_EDIT_QUEUE_BASE, {
+    method: "POST",
+    headers: {
+      Authorization: `Key ${params.apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!submitRes.ok) {
+    const errBody = await submitRes.text().catch(() => "");
+    console.error(
+      "Fal Wait2 preset video-edit submit error",
+      submitRes.status,
+      errBody.slice(0, 800)
+    );
+    const lower = errBody.toLowerCase();
+    if (
+      submitRes.status === 401 ||
+      submitRes.status === 403 ||
+      lower.includes("exhausted balance") ||
+      lower.includes("user is locked")
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "AI video generation is temporarily unavailable. Our video provider has no credit left — please try again later."
+      );
+    }
+    throw new HttpsError("internal", "Video generation failed. Please try again.");
+  }
+
+  const submitted = (await submitRes.json()) as {
+    request_id?: string;
+    status_url?: string;
+    response_url?: string;
+  };
+  const requestId = String(submitted.request_id ?? "").trim();
+  if (!requestId) {
+    throw new HttpsError("internal", "Video provider returned no request id.");
+  }
+
+  const statusUrl =
+    String(submitted.status_url ?? "").trim() ||
+    `${FAL_PRESET_EDIT_QUEUE_BASE}/requests/${requestId}/status`;
+  const resultUrl =
+    String(submitted.response_url ?? "").trim() ||
+    `${FAL_PRESET_EDIT_QUEUE_BASE}/requests/${requestId}`;
+
+  const deadline = Date.now() + 8 * 60 * 1000;
+  let delayMs = 2500;
+  let completed = false;
+  while (Date.now() < deadline) {
+    await sleep(delayMs);
+    delayMs = Math.min(delayMs + 500, 8000);
+    const statusRes = await fetch(`${statusUrl}?logs=0`, {
+      method: "GET",
+      headers: { Authorization: `Key ${params.apiKey}` },
+    });
+    if (!statusRes.ok) continue;
+    const statusJson = (await statusRes.json()) as { status?: string };
+    const status = String(statusJson.status ?? "").toUpperCase();
+    if (status === "COMPLETED") {
+      completed = true;
+      break;
+    }
+    if (status === "FAILED" || status === "CANCELLED" || status === "ERROR") {
+      throw new HttpsError("internal", "Video generation failed. Please try again.");
+    }
+  }
+  if (!completed) {
+    throw new HttpsError(
+      "deadline-exceeded",
+      "Video generation took too long. Please try again."
+    );
+  }
+
+  const resultRes = await fetch(resultUrl, {
+    method: "GET",
+    headers: { Authorization: `Key ${params.apiKey}` },
+  });
+  if (!resultRes.ok) {
+    const errBody = await resultRes.text().catch(() => "");
+    console.error(
+      "Fal Wait2 preset video-edit result error",
+      resultRes.status,
+      errBody.slice(0, 500)
+    );
+    throw new HttpsError("internal", "Video generation failed. Please try again.");
+  }
+  const resultJson = (await resultRes.json()) as {
+    video?: { url?: string };
+    data?: { video?: { url?: string } };
+  };
+  const videoUrl =
+    resultJson.video?.url?.trim() ||
+    resultJson.data?.video?.url?.trim() ||
+    "";
+  if (!videoUrl) {
+    throw new HttpsError("internal", "Video generation returned no video.");
+  }
+  return { videoUrl, requestId };
+}
+
+/**
+ * Wait 2 — Preset video (no camera / no upload).
+ *
+ * Image presets
+ *   Stage 1: personalize preset still (Kontext multi) with profile identity.
+ *   Stage 2: animate personalized still (Kling reference-to-video) + optional voice.
+ * Video presets
+ *   Single stage: identity edit of the original clip (Kling video-to-video/edit).
+ * Single coin charge for the whole workflow, refunded on any failure.
+ */
+export const generateWait2PresetAiVideo = onCall(
+  {
+    invoker: "public",
+    enforceAppCheck: false,
+    secrets: [falKey],
+    timeoutSeconds: 540,
+    memory: "2GiB",
+  },
+  async (request) => {
+    const uid = requireAuth(request);
+    // Only the document id is accepted; the server resolves everything else.
+    const presetIdInput = String(request.data?.presetId ?? "").trim();
+
+    // Server resolves preset from Firestore — never trust client media URLs.
+    const preset = await resolveWait2Preset(presetIdInput);
+    const presetId = preset.id;
+
+    // Image presets: personalize still → animate. Video presets: identity edit
+    // of the original clip (Kling video-to-video/edit).
+    const source = pickWait2Source(preset);
+
+    const title = preset.title;
+    const subtitle = preset.subtitle;
+    const place = preset.place;
+    const note = preset.note;
+
+    const ownerSnap = await db.collection("users").doc(uid).get();
+    if (!ownerSnap.exists) {
+      throw new HttpsError("not-found", "User profile missing.");
+    }
+    const owner = ownerSnap.data()!;
+    const ownerPhoto = String(owner.photoUrl ?? "").trim();
+    if (!isHttpUrl(ownerPhoto)) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Add a profile photo before generating a Wait 2 preset video."
+      );
+    }
+
+    const creationId = randomUUID();
+    const creationRef = db
+      .collection("users")
+      .doc(uid)
+      .collection("wait2Creations")
+      .doc(creationId);
+
+    const fumblerName = String(owner.name ?? "Fumbler");
+    const scenePrompt = [title, place, note, subtitle].filter(Boolean).join(". ");
+    const isVideoPreset = source.kind === "video";
+    const imagePrompt = isVideoPreset
+      ? ""
+      : buildWait2PresetImagePrompt({
+          title,
+          subtitle,
+          place,
+          note,
+          fumblerName,
+        });
+    const editPrompt = isVideoPreset
+      ? buildWait2PresetVideoEditPrompt({
+          title,
+          subtitle,
+          place,
+          note,
+          fumblerName,
+        })
+      : "";
+
+    await db.runTransaction(async (tx) => {
+      const userRef = db.collection("users").doc(uid);
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists) {
+        throw new HttpsError("not-found", "User profile missing.");
+      }
+      const rawCoins = userSnap.data()?.aiCoins;
+      const hasAiCoinsField = rawCoins !== undefined && rawCoins !== null;
+      const coins = hasAiCoinsField ? Number(rawCoins) : 100;
+      if (!Number.isFinite(coins) || coins < VIDEO_GENERATION_TOKEN_COST) {
+        throw new HttpsError(
+          "failed-precondition",
+          `Not enough AI coins for video generation. balance=${Number.isFinite(coins) ? coins : 0} cost=${VIDEO_GENERATION_TOKEN_COST}`
+        );
+      }
+      tx.update(userRef, {
+        aiCoins: coins - VIDEO_GENERATION_TOKEN_COST,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      tx.set(creationRef, {
+        creationId,
+        ownerUid: uid,
+        creationType: "preset_video",
+        sourceMode: "preset",
+        presetId,
+        presetMediaType: source.kind,
+        prompt: scenePrompt,
+        imagePrompt: imagePrompt || null,
+        title,
+        subtitle,
+        place,
+        note,
+        referenceImageUrls: source.kind === "image" ? [source.url] : [],
+        referenceVideoUrls: source.kind === "video" ? [source.url] : [],
+        sourceMediaUrls: [ownerPhoto],
+        outputImageUrl: null,
+        outputVideoUrl: null,
+        status: "pending" satisfies GenerationStatus,
+        stage: source.kind === "video" ? "edit_video" : "personalize_image",
+        tokenCost: VIDEO_GENERATION_TOKEN_COST,
+        imageModelId: source.kind === "image" ? FAL_PRESET_IMAGE_MODEL_ID : null,
+        modelId:
+          source.kind === "video" ? FAL_PRESET_EDIT_MODEL_ID : FAL_MODEL_ID,
+        refunded: false,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    });
+
+    const apiKey = falKey.value();
+
+    // ── Video presets: single-stage identity edit of the original clip ──
+    if (source.kind === "video") {
+      try {
+        await creationRef.set(
+          {
+            status: "running" satisfies GenerationStatus,
+            stage: "edit_video",
+            // keep_audio preserves the source soundtrack, so no cloned voice.
+            ownerVoiceBound: false,
+            spokenLine: null,
+            videoPrompt: editPrompt,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+
+        const edited = await callFalPresetVideoEdit({
+          apiKey,
+          prompt: editPrompt,
+          presetVideoUrl: source.url,
+          profilePhotoUrl: ownerPhoto,
+        });
+
+        const storagePath = `users/${uid}/wait2/${creationId}/output.mp4`;
+        const storedVideo = await copyRemoteVideoToStorage({
+          sourceUrl: edited.videoUrl,
+          storagePath,
+        });
+
+        await creationRef.set(
+          {
+            status: "succeeded" satisfies GenerationStatus,
+            stage: "completed",
+            outputVideoUrl: storedVideo.downloadUrl,
+            storagePath,
+            falRequestId: edited.requestId ?? null,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            completedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+
+        return {
+          creationId,
+          status: "succeeded",
+          outputImageUrl: null,
+          outputVideoUrl: storedVideo.downloadUrl,
+          storagePath,
+          presetId,
+          tokenCost: VIDEO_GENERATION_TOKEN_COST,
+          imageModelId: null,
+          modelId: FAL_PRESET_EDIT_MODEL_ID,
+        };
+      } catch (error) {
+        console.error("generateWait2PresetAiVideo (video edit) failed", error);
+        await refundTokens({
+          uid,
+          amount: VIDEO_GENERATION_TOKEN_COST,
+          creationRef,
+          reason: "generation_failed",
+        });
+        if (error instanceof HttpsError) throw error;
+        throw new HttpsError(
+          "internal",
+          "Video generation failed. Tokens were refunded."
+        );
+      }
+    }
+
+    // ── Image presets: personalize still → animate ──────────────────────
+    try {
+      const ownerVoiceId = await ensureOwnerKlingVoiceId({ uid, apiKey });
+      const spokenLine = ownerVoiceId
+        ? buildSpokenDialogueLine(note || place || title)
+        : null;
+      const videoPrompt = buildWait2PresetVideoPrompt({
+        title,
+        subtitle,
+        place,
+        note,
+        fumblerName,
+        spokenLine,
+      });
+
+      await creationRef.set(
+        {
+          status: "running" satisfies GenerationStatus,
+          stage: "personalize_image",
+          ownerVoiceBound: Boolean(ownerVoiceId),
+          spokenLine: spokenLine || null,
+          videoPrompt,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      // ── Stage 1: personalized preset still ──────────────────────────
+      const personalized = await callFalPresetPersonalizedImage({
+        apiKey,
+        prompt: imagePrompt,
+        presetImageUrl: source.url,
+        profilePhotoUrl: ownerPhoto,
+      });
+
+      const imageStoragePath =
+        `users/${uid}/wait2/${creationId}/personalized.jpg`;
+      const storedImage = await copyRemoteImageToStorage({
+        sourceUrl: personalized.imageUrl,
+        storagePath: imageStoragePath,
+      });
+
+      await creationRef.set(
+        {
+          stage: "animate_video",
+          outputImageUrl: storedImage.downloadUrl,
+          imageStoragePath,
+          falImageSeed: personalized.seed ?? null,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      // ── Stage 2: animate personalized still ─────────────────────────
+      // Start frame = Stage 1 image; element = profile for identity/voice.
+      const fal = await callFalVideoGenerate({
+        apiKey,
+        prompt: videoPrompt,
+        startImageUrl: storedImage.downloadUrl,
+        elementImageUrls: [ownerPhoto],
+        ownerVoiceId,
+      });
+
+      const storagePath = `users/${uid}/wait2/${creationId}/output.mp4`;
+      const storedVideo = await copyRemoteVideoToStorage({
+        sourceUrl: fal.videoUrl,
+        storagePath,
+      });
+
+      await creationRef.set(
+        {
+          status: "succeeded" satisfies GenerationStatus,
+          stage: "completed",
+          outputVideoUrl: storedVideo.downloadUrl,
+          storagePath,
+          falRequestId: fal.requestId ?? null,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          completedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      return {
+        creationId,
+        status: "succeeded",
+        outputImageUrl: storedImage.downloadUrl,
+        outputVideoUrl: storedVideo.downloadUrl,
+        storagePath,
+        presetId,
+        tokenCost: VIDEO_GENERATION_TOKEN_COST,
+        imageModelId: FAL_PRESET_IMAGE_MODEL_ID,
+        modelId: FAL_MODEL_ID,
+      };
+    } catch (error) {
+      console.error("generateWait2PresetAiVideo failed", error);
       await refundTokens({
         uid,
         amount: VIDEO_GENERATION_TOKEN_COST,

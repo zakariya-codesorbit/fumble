@@ -16,17 +16,21 @@ class AppErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          (message ?? AppConstant.somethingWrong).toText(
-            color: AppColors.textPrimary,
-            fontSize: 16,
-            fontWeight: AppStyle.w400,
-          ),
-          12.height,
-          TextButtonWidget(buttonName: AppConstant.retry, onPressed: onRetry),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            (message ?? AppConstant.somethingWrong).toText(
+              color: AppColors.textPrimary,
+              fontSize: 16,
+              fontWeight: AppStyle.w400,
+              textAlign: TextAlign.center,
+            ),
+            12.height,
+            TextButtonWidget(buttonName: AppConstant.retry, onPressed: onRetry),
+          ],
+        ),
       ),
     );
   }

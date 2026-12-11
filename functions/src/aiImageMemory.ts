@@ -11,7 +11,7 @@ const bucket = () => admin.storage().bucket();
 export const falKey = defineSecret("FAL_KEY");
 
 /** Backend-controlled cost (never trust the client). */
-export const IMAGE_GENERATION_TOKEN_COST = 1;
+export const IMAGE_GENERATION_TOKEN_COST = 10;
 
 /** Fal FLUX.1 Kontext [max] multi — dual headshot refs + stronger identity adherence. */
 const FAL_MODEL_ID = "fal-ai/flux-pro/kontext/max/multi";

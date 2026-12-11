@@ -1,4 +1,6 @@
-/// Fumble Playground adventure — content matched to Base44.
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Fumble Playground adventure — loaded from Firestore `playground_presets`.
 class PlaygroundAdventure {
   const PlaygroundAdventure({
     required this.id,
@@ -6,6 +8,14 @@ class PlaygroundAdventure {
     required this.description,
     required this.imageUrl,
     this.videoUrl,
+    this.thumbnailUrl,
+    this.place,
+    this.note,
+    this.mediaType = 'image',
+    this.imageStoragePath,
+    this.thumbnailStoragePath,
+    this.sortOrder = 0,
+    this.isActive = true,
   });
 
   final String id;
@@ -13,80 +23,69 @@ class PlaygroundAdventure {
   final String description;
   final String imageUrl;
   final String? videoUrl;
-}
+  final String? thumbnailUrl;
+  final String? place;
+  final String? note;
+  final String mediaType;
+  final String? imageStoragePath;
+  final String? thumbnailStoragePath;
+  final int sortOrder;
+  final bool isActive;
 
-abstract final class PlaygroundAdventures {
-  PlaygroundAdventures._();
+  /// Same adventure with asset URLs resolved from Storage.
+  PlaygroundAdventure withResolvedUrls({
+    required String imageUrl,
+    required String thumbnailUrl,
+  }) {
+    return PlaygroundAdventure(
+      id: id,
+      title: title,
+      description: description,
+      imageUrl: imageUrl,
+      videoUrl: videoUrl,
+      thumbnailUrl: thumbnailUrl,
+      place: place,
+      note: note,
+      mediaType: mediaType,
+      imageStoragePath: imageStoragePath,
+      thumbnailStoragePath: thumbnailStoragePath,
+      sortOrder: sortOrder,
+      isActive: isActive,
+    );
+  }
 
-  static const _media =
-      'https://media.base44.com/images/public/6a789d07ec305ded14034c10';
-  static const _files =
-      'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10';
+  String get displayImageUrl {
+    final thumb = thumbnailUrl?.trim() ?? '';
+    if (thumb.isNotEmpty) return thumb;
+    return imageUrl;
+  }
 
-  static const List<PlaygroundAdventure> all = [
-    PlaygroundAdventure(
-      id: 'moon_landing',
-      title: 'MOON LANDING',
-      description: 'One giant leap for the two of you.',
-      imageUrl: '$_media/5f1484104_generated_image.png',
-      videoUrl: '$_files/cb5f2fbcc_moon-landing.mp4',
-    ),
-    PlaygroundAdventure(
-      id: 'rollercoaster',
-      title: 'ROLLERCOASTER',
-      description: 'You two take the ride of your lives.',
-      imageUrl: '$_media/c54bd8fb3_generated_image.png',
-      videoUrl: '$_files/ec8d8d390_fumble-adventure.mp4',
-    ),
-    PlaygroundAdventure(
-      id: 'bank_robbery',
-      title: 'BANK ROBBERY',
-      description:
-          'You and your partner pull off a daring heist and make your getaway.',
-      imageUrl: '$_media/9abda915e_generated_image.png',
-      videoUrl: '$_files/2948aa16efbe363e0676810cedc6780f_bank-robbery.mp4',
-    ),
-    PlaygroundAdventure(
-      id: 'skydiving',
-      title: 'SKYDIVING',
-      description: 'Jump out of a plane together.',
-      imageUrl: '$_media/185ed8143_generated_image.png',
-      videoUrl: '$_files/f3afd3bf0798ea8db2987a9e4798b4ec_skydiving.mp4',
-    ),
-    PlaygroundAdventure(
-      id: 'dinosaur_attack',
-      title: 'DINOSAUR ATTACK',
-      description: "You're running for your lives!",
-      imageUrl: '$_media/6024428b8945baf319e985064da0c054_generated_image.png',
-      videoUrl: '$_files/fcd8a03228fe2ba623f4c204dbc94396_dinosaur-attack.mp4',
-    ),
-    PlaygroundAdventure(
-      id: 'emotional_movie',
-      title: 'EMOTIONAL MOVIE',
-      description: 'One tearjerker, two boxes of tissues.',
-      imageUrl: '$_files/f0673c2eafc3e00457ea3a01e0577178_emotional-movie.png',
-      videoUrl: '$_files/ec8d8d390_fumble-adventure.mp4',
-    ),
-    PlaygroundAdventure(
-      id: 'disco_fever',
-      title: 'DISCO FEVER',
-      description: 'You two own the dance floor.',
-      imageUrl: '$_files/8562ce4302ca4ed4c37b6538c1148080_disco-fever.png',
-      videoUrl: '$_files/ec8d8d390_fumble-adventure.mp4',
-    ),
-    PlaygroundAdventure(
-      id: 'big_wave',
-      title: 'BIG WAVE',
-      description: 'You take on a monster wave together.',
-      imageUrl: '$_media/ad9d10e74_generated_image.png',
-      videoUrl: '$_files/ec8d8d390_fumble-adventure.mp4',
-    ),
-  ];
+  factory PlaygroundAdventure.fromDoc(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final data = doc.data() ?? const <String, dynamic>{};
+    return PlaygroundAdventure.fromMap(doc.id, data);
+  }
 
-  static PlaygroundAdventure? byId(String id) {
-    for (final adventure in all) {
-      if (adventure.id == id) return adventure;
-    }
-    return null;
+  /// [id] is the Firestore document id. It is what the generation function
+  /// resolves, so it wins over the human-readable `presetId` field.
+  factory PlaygroundAdventure.fromMap(String id, Map<String, dynamic> data) {
+    final description = (data['description'] as String?)?.trim() ?? '';
+    final note = (data['note'] as String?)?.trim();
+    return PlaygroundAdventure(
+      id: id.trim(),
+      title: (data['title'] as String?)?.trim() ?? '',
+      description: description,
+      imageUrl: (data['imageUrl'] as String?)?.trim() ?? '',
+      videoUrl: (data['videoUrl'] as String?)?.trim(),
+      thumbnailUrl: (data['thumbnailUrl'] as String?)?.trim(),
+      place: (data['place'] as String?)?.trim(),
+      note: (note != null && note.isNotEmpty) ? note : description,
+      mediaType: 'image',
+      imageStoragePath: (data['imageStoragePath'] as String?)?.trim(),
+      thumbnailStoragePath: (data['thumbnailStoragePath'] as String?)?.trim(),
+      sortOrder: (data['sortOrder'] as num?)?.toInt() ?? 0,
+      isActive: data['isActive'] == true,
+    );
   }
 }

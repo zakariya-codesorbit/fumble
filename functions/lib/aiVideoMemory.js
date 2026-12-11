@@ -43,7 +43,7 @@ const voiceDialogue_1 = require("./voiceDialogue");
 const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
 /** Backend-controlled cost (never trust the client). Video is more expensive. */
-exports.VIDEO_GENERATION_TOKEN_COST = 2;
+exports.VIDEO_GENERATION_TOKEN_COST = 20;
 /**
  * Fal Kling 4.0 Reference-to-Video.
  * Profile-image elements + optional voice_ids (@Voice1) for creator speech.

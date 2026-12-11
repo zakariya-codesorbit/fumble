@@ -1,7 +1,7 @@
 import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "crypto";
-import { falKey, IMAGE_GENERATION_TOKEN_COST } from "./aiImageMemory";
+import { falKey } from "./aiImageMemory";
 import { createKlingVoiceFromSample } from "./voiceDialogue";
 
 const db = admin.firestore();
@@ -10,8 +10,8 @@ const bucket = () => admin.storage().bucket();
 /** MiniMax voice clone (+ optional TTS preview). Sample must be ≥10s. */
 const FAL_MODEL_ID = "fal-ai/minimax/voice-clone";
 const FAL_ENDPOINT = `https://fal.run/${FAL_MODEL_ID}`;
-/** Same temp coin cost as image while testing. */
-const VOICE_CLONE_TOKEN_COST = IMAGE_GENERATION_TOKEN_COST;
+/** Voice clone is priced on its own. Image generation is 10 coins. */
+const VOICE_CLONE_TOKEN_COST = 1;
 
 function requireAuth(request: { auth?: { uid: string } }): string {
   if (!request.auth?.uid) {

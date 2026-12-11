@@ -12,9 +12,12 @@ import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/wait2_creation.dart';
 import 'package:fumble/data/models/wait2_preset.dart';
+import 'package:fumble/data/models/wait2_preset_share.dart';
 import 'package:fumble/services/ai/wait_2_ai_image_service.dart';
+import 'package:fumble/services/network/connection_manager.dart';
 import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/storage/wait2_media_service.dart';
+import 'package:fumble/state/controllers/paginated_presets_controller.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
@@ -26,6 +29,7 @@ import 'package:fumble/view/screens/fumble_screen/components/fumble_preview_acti
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
+import 'package:fumble/view/widgets/feedback/preset_grid_skeleton.dart';
 import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
 import 'package:fumble/view/widgets/media/memory_mic_button.dart';
@@ -255,10 +259,8 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
     final story = Wait2StoryPromptValidator.validate(_prompt.text);
     final canGenerateStory = story.canGenerate;
 
-    return GestureDetector(
-      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-      behavior: HitTestBehavior.opaque,
-      child: ListView(
+    final content = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
@@ -325,15 +327,225 @@ class _Wait2FumbleTabState extends ConsumerState<Wait2FumbleTab> {
               );
             },
           ),
-        ] else
+        ] else ...[
+          _SharedWithYouSection(
+            onShareTap: (share) {
+              final presetId = share.presetId.trim();
+              if (presetId.isEmpty) {
+                showAppToast(
+                  AppConstant.wait2PresetUnavailable,
+                  isError: true,
+                );
+                return;
+              }
+              push(
+                AppRoutes.wait2PresetDetail,
+                arguments: Wait2PresetDetailArgs(
+                  presetId: presetId,
+                  sharedByName: share.senderName,
+                ),
+              );
+            },
+          ),
           _PresetVideosCard(
             onPresetTap: (preset) => push(
               AppRoutes.wait2PresetDetail,
               arguments: Wait2PresetDetailArgs(presetId: preset.id),
             ),
           ),
+        ],
       ],
-    ),
+    );
+
+    return GestureDetector(
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      behavior: HitTestBehavior.opaque,
+      child: _mode == _Wait2Mode.presetVideos
+          ? _withPresetPaging(content)
+          : content,
+    );
+  }
+
+  /// Preset mode only: pull-to-refresh, plus loading the next page when the
+  /// user scrolls near the end (the LOAD MORE button stays as a fallback).
+  Widget _withPresetPaging(Widget list) {
+    final controller = ref.read(wait2PresetsControllerProvider.notifier);
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: _refreshPresets,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.axis == Axis.vertical &&
+              notification.metrics.extentAfter < 240) {
+            controller.loadMore();
+          }
+          return false;
+        },
+        child: list,
+      ),
+    );
+  }
+
+  Future<void> _refreshPresets() async {
+    if (!await NetworkGuard.ensureOnline()) return;
+    final ok = await ref
+        .read(wait2PresetsControllerProvider.notifier)
+        .refresh();
+    if (!ok && mounted) {
+      showAppToast(AppConstant.presetsRefreshFailed, isError: true);
+    }
+  }
+}
+
+class _SharedWithYouSection extends ConsumerWidget {
+  const _SharedWithYouSection({required this.onShareTap});
+
+  final ValueChanged<Wait2PresetShare> onShareTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sharesAsync = ref.watch(wait2IncomingPresetSharesProvider);
+    final shares = sharesAsync.valueOrNull ?? const <Wait2PresetShare>[];
+    if (shares.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: AppColors.primary.withValues(alpha: 0.28),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppConstant.wait2SharedWithYou.toText(
+              color: AppColors.primary,
+              fontSize: 12,
+              fontWeight: AppStyle.w700,
+              letterSpacing: 1.4,
+            ),
+            6.height,
+            AppConstant.wait2SharedWithYouHint.toText(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+              fontWeight: AppStyle.w400,
+              lineHeight: 1.35,
+            ),
+            12.height,
+            for (var i = 0; i < shares.length; i++) ...[
+              if (i > 0) 8.height,
+              _SharedPresetTile(
+                share: shares[i],
+                onTap: () => onShareTap(shares[i]),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SharedPresetTile extends ConsumerWidget {
+  const _SharedPresetTile({required this.share, required this.onTap});
+
+  final Wait2PresetShare share;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final presetAsync = ref.watch(wait2PresetByIdProvider(share.presetId));
+    final preset = presetAsync.valueOrNull;
+    final title = preset?.title ??
+        (share.presetTitle?.trim().isNotEmpty == true
+            ? share.presetTitle!
+            : share.presetId);
+    final imageUrl = preset?.displayImageUrl;
+    final sender = share.senderName?.trim() ?? '';
+
+    return Material(
+      color: AppColors.background.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 56,
+                  height: 72,
+                  child: (imageUrl == null || imageUrl.isEmpty)
+                      ? const ColoredBox(
+                          color: AppColors.surfaceElevated,
+                          child: Center(
+                            child: Icon(
+                              AppIcons.videocam,
+                              color: AppColors.textTertiary,
+                              size: 22,
+                            ),
+                          ),
+                        )
+                      : CachedNetworkImage(
+                          imageUrl: imageUrl,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, _, _) => const ColoredBox(
+                            color: AppColors.surfaceElevated,
+                          ),
+                        ),
+                ),
+              ),
+              12.width,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    title.toText(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: AppStyle.w700,
+                      maxLine: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (sender.isNotEmpty) ...[
+                      4.height,
+                      '${AppConstant.wait2SharedBy} $sender'.toText(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: AppStyle.w400,
+                        maxLine: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                    if (preset == null) ...[
+                      4.height,
+                      AppConstant.wait2PresetUnavailable.toText(
+                        color: AppColors.textDisabled,
+                        fontSize: 11,
+                        fontWeight: AppStyle.w400,
+                        maxLine: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textTertiary,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1164,13 +1376,16 @@ class _Wait2CreationsPreview extends StatelessWidget {
   ][m - 1];
 }
 
-class _PresetVideosCard extends StatelessWidget {
+class _PresetVideosCard extends ConsumerWidget {
   const _PresetVideosCard({required this.onPresetTap});
 
   final ValueChanged<Wait2Preset> onPresetTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(wait2PresetsControllerProvider);
+    final controller = ref.read(wait2PresetsControllerProvider.notifier);
+
     // Base44: rounded-3xl border border-dashed border-[#C59435]/40 p-5
     return CustomPaint(
       foregroundPainter: _DashedBorderPainter(
@@ -1205,24 +1420,124 @@ class _PresetVideosCard extends StatelessWidget {
               maxLine: 4,
             ),
             16.height,
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: Wait2Presets.all.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
+            if (state.isLoading && state.items.isEmpty)
+              PresetGridSkeleton(
+                semanticsLabel: AppConstant.wait2PresetsLoading,
+                itemCount: 4,
                 childAspectRatio: 0.86,
+                spacing: 10,
+              )
+            else if (state.hasError && state.items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Center(
+                  child: Column(
+                    children: [
+                      (isPresetOfflineError(state.error) ||
+                                  !ConnectionManager().isConnected
+                              ? AppConstant.presetsOffline
+                              : AppConstant.wait2PresetsLoadFailed)
+                          .toText(
+                            color: AppColors.textSecondary,
+                            fontSize: 13,
+                            fontWeight: AppStyle.w500,
+                            textAlign: TextAlign.center,
+                            lineHeight: 1.35,
+                          ),
+                      10.height,
+                      TextButton(
+                        onPressed: () async {
+                          if (await NetworkGuard.ensureOnline()) {
+                            controller.loadInitial();
+                          }
+                        },
+                        child: AppConstant.retry.toText(
+                          color: AppColors.primary,
+                          fontSize: 13,
+                          fontWeight: AppStyle.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (state.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Center(
+                  child: AppConstant.wait2PresetsEmpty.toText(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: AppStyle.w500,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            else ...[
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: state.items.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 0.86,
+                ),
+                itemBuilder: (context, index) {
+                  final preset = state.items[index];
+                  return _PresetSceneCard(
+                    preset: preset,
+                    onTap: () => onPresetTap(preset),
+                  );
+                },
               ),
-              itemBuilder: (context, index) {
-                final preset = Wait2Presets.all[index];
-                return _PresetSceneCard(
-                  preset: preset,
-                  onTap: () => onPresetTap(preset),
-                );
-              },
-            ),
+              if (state.reachedEnd && !state.isLoadingMore && !state.hasError) ...[
+                14.height,
+                Center(
+                  child: AppConstant.endOfPresets.toText(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: AppStyle.w500,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+              if (state.hasMore || state.isLoadingMore || state.hasError) ...[
+                12.height,
+                if (state.isLoadingMore)
+                  PresetGridSkeleton(
+                    semanticsLabel: AppConstant.wait2PresetsLoading,
+                    itemCount: 2,
+                    childAspectRatio: 0.86,
+                    spacing: 10,
+                  )
+                else if (state.hasError)
+                  Center(
+                    child: TextButton(
+                      onPressed: () => controller.loadMore(retry: true),
+                      child: AppConstant.presetsLoadMoreFailed.toText(
+                        color: AppColors.primary,
+                        fontSize: 12,
+                        fontWeight: AppStyle.w600,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else
+                  Center(
+                    child: TextButton(
+                      onPressed: controller.loadMore,
+                      child: AppConstant.loadMorePresets.toText(
+                        color: AppColors.primaryMuted,
+                        fontSize: 12,
+                        fontWeight: AppStyle.w700,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ),
+              ],
+            ],
           ],
         ),
       ),
@@ -1259,20 +1574,31 @@ class _PresetSceneCard extends StatelessWidget {
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(15),
                   ),
-                  child: CachedNetworkImage(
-                    imageUrl: preset.imageUrl,
-                    fit: BoxFit.cover,
-                    placeholder: (_, _) =>
-                        const ColoredBox(color: AppColors.surfaceElevated),
-                    errorWidget: (_, _, _) => const ColoredBox(
-                      color: AppColors.surfaceElevated,
-                      child: Center(
-                        child: Icon(
-                          AppIcons.videocam,
-                          color: AppColors.textTertiary,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // A missing/unreadable asset shows the placeholder tile.
+                      if (preset.displayImageUrl.isEmpty)
+                        const _PresetImagePlaceholder()
+                      else
+                        CachedNetworkImage(
+                          imageUrl: preset.displayImageUrl,
+                          fit: BoxFit.cover,
+                          placeholder: (_, _) => const PresetImageShimmer(),
+                          errorWidget: (_, _, _) =>
+                              const _PresetImagePlaceholder(),
                         ),
-                      ),
-                    ),
+                      if (preset.isVideoPreset)
+                        const Positioned(
+                          right: 8,
+                          bottom: 8,
+                          child: Icon(
+                            AppIcons.videocam,
+                            size: 18,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -1290,31 +1616,47 @@ class _PresetSceneCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    6.width,
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFD1FAE5),
-                        borderRadius: BorderRadius.circular(
-                          AppStyle.radiusPill,
+                    if (preset.category.isNotEmpty) ...[
+                      6.width,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD1FAE5),
+                          borderRadius: BorderRadius.circular(
+                            AppStyle.radiusPill,
+                          ),
+                        ),
+                        child: preset.category.toText(
+                          color: const Color(0xFF065F46),
+                          fontSize: 9,
+                          fontWeight: AppStyle.w700,
+                          letterSpacing: 0.6,
                         ),
                       ),
-                      child: preset.category.toText(
-                        color: const Color(0xFF065F46),
-                        fontSize: 9,
-                        fontWeight: AppStyle.w700,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PresetImagePlaceholder extends StatelessWidget {
+  const _PresetImagePlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: AppColors.surfaceElevated,
+      child: Center(
+        child: Icon(AppIcons.videocam, color: AppColors.textTertiary),
       ),
     );
   }

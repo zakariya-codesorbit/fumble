@@ -44,7 +44,7 @@ const bucket = () => admin.storage().bucket();
 /** Fal.ai API key — configured via: firebase functions:secrets:set FAL_KEY */
 exports.falKey = (0, params_1.defineSecret)("FAL_KEY");
 /** Backend-controlled cost (never trust the client). */
-exports.IMAGE_GENERATION_TOKEN_COST = 1;
+exports.IMAGE_GENERATION_TOKEN_COST = 10;
 /** Fal FLUX.1 Kontext [max] multi — dual headshot refs + stronger identity adherence. */
 const FAL_MODEL_ID = "fal-ai/flux-pro/kontext/max/multi";
 const FAL_ENDPOINT = `https://fal.run/${FAL_MODEL_ID}`;

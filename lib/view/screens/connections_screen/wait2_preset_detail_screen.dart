@@ -4,25 +4,37 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
+import 'package:fumble/data/models/wait2_creation.dart';
 import 'package:fumble/data/models/wait2_preset.dart';
+import 'package:fumble/services/ai/wait_2_ai_image_service.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/view/screens/connections_screen/components/ai_image_generating_overlay.dart';
+import 'package:fumble/view/screens/connections_screen/components/wait2_share_adventure_sheet.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
-import 'package:fumble/view/screens/my_fumble_screen/components/profile_actions.dart';
+import 'package:fumble/view/screens/setting_screen/components/setting_actions.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
+import 'package:fumble/view/widgets/feedback/preset_grid_skeleton.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 import 'package:fumble/view/widgets/layout/profile_avatar.dart';
 import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
+import 'package:fumble/view/widgets/media/video_player_actions.dart';
 
 class Wait2PresetDetailArgs {
-  const Wait2PresetDetailArgs({required this.presetId});
+  const Wait2PresetDetailArgs({
+    required this.presetId,
+    this.sharedByName,
+  });
 
   final String presetId;
+  /// When opened from an incoming share, optional sender label.
+  final String? sharedByName;
 }
 
 class _ThreadComment {
@@ -41,9 +53,14 @@ class _ThreadComment {
 
 /// Wait 2 Fumble preset detail — Base44 `/wait/:id`.
 class Wait2PresetDetailScreen extends ConsumerStatefulWidget {
-  const Wait2PresetDetailScreen({super.key, required this.presetId});
+  const Wait2PresetDetailScreen({
+    super.key,
+    required this.presetId,
+    this.sharedByName,
+  });
 
   final String presetId;
+  final String? sharedByName;
 
   @override
   ConsumerState<Wait2PresetDetailScreen> createState() =>
@@ -53,15 +70,9 @@ class Wait2PresetDetailScreen extends ConsumerStatefulWidget {
 class _Wait2PresetDetailScreenState
     extends ConsumerState<Wait2PresetDetailScreen> {
   final _commentController = TextEditingController();
-  late final List<_ThreadComment> _comments;
-
-  @override
-  void initState() {
-    super.initState();
-    _comments = List<_ThreadComment>.from(
-      _demoCommentsFor(widget.presetId),
-    );
-  }
+  final _comments = <_ThreadComment>[];
+  var _generating = false;
+  String? _generatedVideoUrl;
 
   @override
   void dispose() {
@@ -69,9 +80,103 @@ class _Wait2PresetDetailScreenState
     super.dispose();
   }
 
-  void _comingSoon() => showAppToast(AppConstant.aiComingSoon);
+  Future<void> _shareWithFumble(Wait2Preset preset) async {
+    if (_isBusy) return;
+    if (!await NetworkGuard.ensureOnline()) return;
+    if (!mounted) return;
+    await showWait2ShareAdventureSheet(context: context, preset: preset);
+  }
+
+  bool get _isBusy {
+    if (_generating) return true;
+    final creations =
+        ref.read(wait2CreationsProvider).valueOrNull ?? const <Wait2Creation>[];
+    return _isRemoteGenerating(creations);
+  }
+
+  Future<bool> _confirmLeaveWhileGenerating() async {
+    var confirmed = false;
+    await SettingActions.showConfirmSheet(
+      context: context,
+      title: AppConstant.aiGenerationLeaveTitle,
+      description: AppConstant.aiGenerationLeaveBody,
+      primaryCta: AppConstant.aiGenerationLeaveCta,
+      destructive: false,
+      onPrimaryTap: () => confirmed = true,
+    );
+    return confirmed;
+  }
+
+  Future<void> _onBack() async {
+    if (_isBusy) {
+      final leave = await _confirmLeaveWhileGenerating();
+      if (!leave || !mounted) return;
+    }
+    pop();
+  }
+
+  Future<void> _generateVideo(Wait2Preset preset) async {
+    if (_isBusy) return;
+    if (!await NetworkGuard.ensureOnline()) return;
+
+    final profile = ref.read(currentUserProfileProvider).valueOrNull;
+    final photo = profile?.photoUrl?.trim() ?? '';
+    final hasPhoto =
+        photo.startsWith('http://') || photo.startsWith('https://');
+    if (!hasPhoto) {
+      showAppToast(AppConstant.wait2PresetNeedProfilePhoto, isError: true);
+      return;
+    }
+    // Image presets are personalized from their still; video presets are
+    // edited from their source clip.
+    if (preset.isVideoPreset) {
+      if ((preset.videoUrl ?? '').trim().isEmpty) {
+        showAppToast(AppConstant.wait2PresetNeedSourceVideo, isError: true);
+        return;
+      }
+    } else if (preset.displayImageUrl.trim().isEmpty &&
+        preset.imageUrl.trim().isEmpty) {
+      showAppToast(AppConstant.wait2PresetNeedSourceImage, isError: true);
+      return;
+    }
+
+    // Re-check connectivity right before the callable (long-running job).
+    if (!await NetworkGuard.ensureOnline()) return;
+
+    setState(() => _generating = true);
+    try {
+      final result = await ref
+          .read(wait2AiVideoServiceProvider)
+          .generateFromPreset(preset: preset);
+      if (!mounted) return;
+      final url = result.outputVideoUrl?.trim() ?? '';
+      setState(() {
+        _generating = false;
+        if (url.isNotEmpty) _generatedVideoUrl = url;
+      });
+      showAppToast(AppConstant.wait2VideoReady);
+      ref.invalidate(currentUserProfileProvider);
+      ref.invalidate(wait2CreationsProvider);
+    } on Wait2AiException catch (e) {
+      if (!mounted) return;
+      setState(() => _generating = false);
+      showAppToast(e.message, isError: true);
+    } catch (e, st) {
+      debugPrint('[Wait2PresetVideo] unexpected: $e\n$st');
+      if (!mounted) return;
+      setState(() => _generating = false);
+      showAppToast(AppConstant.wait2VideoFailed, isError: true);
+    }
+  }
+
+  Future<void> _saveVideo(String url) async {
+    if (_isBusy) return;
+    if (!await NetworkGuard.ensureOnline()) return;
+    await VideoPlayerActions.download(url: url);
+  }
 
   void _postComment() {
+    if (_isBusy) return;
     final text = _commentController.text.trim();
     if (text.isEmpty) return;
     final me = ref.read(currentUserProfileProvider).valueOrNull;
@@ -93,195 +198,307 @@ class _Wait2PresetDetailScreenState
     });
   }
 
+  /// Latest AI video for this preset from creations stream (survives reopen).
+  String? _latestPresetVideoUrl(List<Wait2Creation> creations) {
+    final key = widget.presetId.trim().toLowerCase();
+    for (final c in creations) {
+      if (!c.isPresetVideo || !c.succeeded) continue;
+      if ((c.presetId ?? '').trim().toLowerCase() != key) continue;
+      final url = c.outputVideoUrl?.trim() ?? '';
+      if (url.isNotEmpty) return url;
+    }
+    return null;
+  }
+
+  bool _isRemoteGenerating(List<Wait2Creation> creations) {
+    final key = widget.presetId.trim().toLowerCase();
+    return creations.any(
+      (c) =>
+          c.isPresetVideo &&
+          c.isRunning &&
+          (c.presetId ?? '').trim().toLowerCase() == key,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final preset =
-        Wait2Presets.byId(widget.presetId) ?? Wait2Presets.all.first;
+    final presetAsync = ref.watch(wait2PresetByIdProvider(widget.presetId));
+    final preset = presetAsync.valueOrNull;
     final aiCoins =
         ref.watch(currentUserProfileProvider).valueOrNull?.aiCoins ?? 0;
+    final creations =
+        ref.watch(wait2CreationsProvider).valueOrNull ??
+        const <Wait2Creation>[];
+    final remoteGenerating = _isRemoteGenerating(creations);
+    final generating = _generating || remoteGenerating;
+    final streamedUrl = _latestPresetVideoUrl(creations);
+    final generatedUrl = (_generatedVideoUrl ?? streamedUrl)?.trim();
+    final hasGenerated =
+        generatedUrl != null && generatedUrl.isNotEmpty;
 
-    return BaseScreenWidget(
-      builder: (context) => ScaffoldContent(
-        appBar: AppAppBar(
-          title: preset.title,
-          showBack: true,
-          onBack: pop,
-          headingBelowActions: true,
-          titleFontSize: 20,
-          titleFontWeight: AppStyle.w700,
-          actions: [
-            AiCoinsBadge(
-              count: aiCoins,
-              onTap: ProfileActions.showAiImageComingSoon,
-            ),
-          ],
+    if (presetAsync.isLoading && preset == null) {
+      return BaseScreenWidget(
+        builder: (context) => ScaffoldContent(
+          appBar: AppAppBar(
+            title: AppConstant.brand,
+            brandTitle: true,
+            showBack: true,
+            onBack: pop,
+          ),
+          body: const PresetDetailSkeleton(),
         ),
-        body: Stack(
-          children: [
-            // Base44: h-64 faded hero
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 256,
-              child: IgnorePointer(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Opacity(
-                      opacity: 0.30,
-                      child: CachedNetworkImage(
-                        imageUrl: preset.imageUrl,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, _, _) =>
-                            const ColoredBox(color: AppColors.background),
-                      ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            AppColors.background.withValues(alpha: 0.35),
-                            AppColors.background.withValues(alpha: 0.70),
-                            AppColors.background,
-                          ],
-                        ),
+      );
+    }
+
+    if (preset == null || !preset.isActive) {
+      return BaseScreenWidget(
+        builder: (context) => ScaffoldContent(
+          appBar: AppAppBar(
+            title: AppConstant.brand,
+            brandTitle: true,
+            showBack: true,
+            onBack: pop,
+          ),
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppConstant.wait2PresetUnavailable.toText(
+                    color: AppColors.textSecondary,
+                    fontSize: 15,
+                    fontWeight: AppStyle.w500,
+                    textAlign: TextAlign.center,
+                    lineHeight: 1.4,
+                  ),
+                  if (presetAsync.hasError) ...[
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () =>
+                          ref.invalidate(wait2PresetByIdProvider(widget.presetId)),
+                      child: AppConstant.retry.toText(
+                        color: AppColors.primary,
+                        fontSize: 14,
+                        fontWeight: AppStyle.w700,
                       ),
                     ),
                   ],
-                ),
+                ],
               ),
             ),
-            ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              children: [
-                const SizedBox(height: 12),
-                // Base44: mt-3 text-sm muted subtitle
-                preset.subtitle.toText(
-                  color: AppColors.textSecondary,
-                  fontSize: 14,
-                  fontWeight: AppStyle.w400,
-                  lineHeight: 1.4,
-                ),
-                const SizedBox(height: 4),
-                AppConstant.wait2PresetDetailHint.toText(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                  fontWeight: AppStyle.w400,
-                ),
-                // Same horizontal edges as THE THREAD (ListView padding 20)
-                const SizedBox(height: 28),
-                Column(
-                  children: [
-                    _GenerateVideoButton(onTap: _comingSoon),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: AppColors.primaryMuted.withValues(
-                            alpha: 0.30,
+          ),
+        ),
+      );
+    }
+
+    final sharedBy = widget.sharedByName?.trim() ?? '';
+    final previewUrl = hasGenerated ? generatedUrl : preset.videoUrl;
+    final showMediaFrame = generating ||
+        ((previewUrl ?? '').trim().isNotEmpty || preset.imageUrl.isNotEmpty);
+
+    return PopScope(
+      canPop: !generating,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _onBack();
+      },
+      child: BaseScreenWidget(
+        builder: (context) => ScaffoldContent(
+          appBar: AppAppBar(
+            title: preset.title,
+            showBack: true,
+            onBack: _onBack,
+            headingBelowActions: true,
+            titleFontSize: 20,
+            titleFontWeight: AppStyle.w700,
+            actions: [
+              AiCoinsBadge(count: aiCoins),
+            ],
+          ),
+          body: GestureDetector(
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            behavior: HitTestBehavior.opaque,
+            child: Stack(
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 256,
+                child: IgnorePointer(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Opacity(
+                        opacity: 0.30,
+                        child: preset.displayImageUrl.trim().isEmpty
+                            ? const ColoredBox(color: AppColors.background)
+                            : CachedNetworkImage(
+                                imageUrl: preset.displayImageUrl,
+                                fit: BoxFit.cover,
+                                placeholder: (_, _) =>
+                                    const PresetImageShimmer(),
+                                errorWidget: (_, _, _) => const ColoredBox(
+                                  color: AppColors.background,
+                                ),
+                              ),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              AppColors.background.withValues(alpha: 0.35),
+                              AppColors.background.withValues(alpha: 0.70),
+                              AppColors.background,
+                            ],
                           ),
                         ),
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: AiTestVideoPlayer(
-                        url: preset.videoUrl,
-                        posterImageUrl: preset.imageUrl,
-                        aspectRatio: AppConstant.wait2AspectRatio,
-                        fit: BoxFit.contain,
-                        backgroundColor: AppColors.background,
-                        borderRadius: BorderRadius.circular(15),
-                        showBorder: false,
-                        autoPlay: true,
-                      ),
+                    ],
+                  ),
+                ),
+              ),
+              ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                children: [
+                  const SizedBox(height: 12),
+                  preset.subtitle.toText(
+                    color: AppColors.textSecondary,
+                    fontSize: 14,
+                    fontWeight: AppStyle.w400,
+                    lineHeight: 1.4,
+                  ),
+                  const SizedBox(height: 4),
+                  AppConstant.wait2PresetDetailHint.toText(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: AppStyle.w400,
+                  ),
+                  if (sharedBy.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    '${AppConstant.wait2SharedBy} $sharedBy'.toText(
+                      color: AppColors.primaryMuted,
+                      fontSize: 12,
+                      fontWeight: AppStyle.w600,
                     ),
-                    const SizedBox(height: 12),
-                    _ShareWithFumbleButton(onTap: _comingSoon),
                   ],
-                ),
-                const SizedBox(height: 32),
-                _ThreadCard(
-                  comments: _comments,
-                  controller: _commentController,
-                  onPost: _postComment,
-                ),
-                const SizedBox(height: 24),
-              ],
-            ),
-          ],
+                  const SizedBox(height: 28),
+                  Column(
+                    children: [
+                      _GenerateVideoButton(
+                        generating: generating,
+                        hasGenerated: hasGenerated,
+                        onTap: generating
+                            ? null
+                            : () => _generateVideo(preset),
+                      ),
+                      if (generating) ...[
+                        const SizedBox(height: 10),
+                        AppConstant.wait2VideoTakesAboutAMinute.toText(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                          fontWeight: AppStyle.w400,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                      if (showMediaFrame) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppColors.primaryMuted.withValues(
+                                alpha: 0.30,
+                              ),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: generating
+                              ? SizedBox(
+                                  width: double.infinity,
+                                  height: AppConstant.wait2PreviewMaxHeight,
+                                  child: const AiImageGeneratingOverlay(
+                                    messages:
+                                        AppConstant.aiVideoGeneratingMessages,
+                                    // Match Full / Wait 2 video: ring-only loader.
+                                    icon: null,
+                                  ),
+                                )
+                              : AiTestVideoPlayer(
+                                  key: ValueKey(
+                                    previewUrl ?? preset.displayImageUrl,
+                                  ),
+                                  url: previewUrl,
+                                  posterImageUrl: preset.displayImageUrl,
+                                  aspectRatio: AppConstant.wait2AspectRatio,
+                                  fit: BoxFit.contain,
+                                  backgroundColor: AppColors.background,
+                                  borderRadius: BorderRadius.circular(15),
+                                  showBorder: false,
+                                  autoPlay: hasGenerated,
+                                ),
+                        ),
+                      ],
+                      if (hasGenerated && !generating) ...[
+                        const SizedBox(height: 12),
+                        _OutlinedActionButton(
+                          icon: Icons.check_rounded,
+                          label: AppConstant.saveThisVideo,
+                          onTap: () => _saveVideo(generatedUrl),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      _ShareWithFumbleButton(
+                        onTap: generating
+                            ? null
+                            : () => _shareWithFumble(preset),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+                  _ThreadCard(
+                    comments: _comments,
+                    controller: _commentController,
+                    onPost: _postComment,
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ],
+          ),
+          ),
         ),
       ),
     );
   }
 }
 
-List<_ThreadComment> _demoCommentsFor(String presetId) {
-  switch (presetId) {
-    case 'defiant-boxer':
-      return const [
-        _ThreadComment(
-          name: 'Anmol Singh',
-          dateLabel: '26 Nov',
-          body: 'Yup. Third round I figured him out',
-          photoUrl:
-              'https://media.base44.com/images/public/6a789d07ec305ded14034c10/8aaee793a_generated_image.png',
-        ),
-        _ThreadComment(
-          name: 'David Kim',
-          dateLabel: '26 Nov',
-          body: 'Whoa. Thats you Anmol?! Haha',
-          photoUrl:
-              'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/06fcb3b50_david-kim.png',
-        ),
-      ];
-    case 'puppy-attack':
-      return const [
-        _ThreadComment(
-          name: 'Sarah Johnson',
-          dateLabel: '24 Nov',
-          body: 'This is the cutest thing I’ve ever seen',
-        ),
-        _ThreadComment(
-          name: 'Jason Williams',
-          dateLabel: '24 Nov',
-          body: 'I want to be buried in puppies too',
-        ),
-      ];
-    case 'lone-cowboy':
-      return const [
-        _ThreadComment(
-          name: 'Marcus Lee',
-          dateLabel: '22 Nov',
-          body: 'Ride off into the sunset energy',
-        ),
-      ];
-    case 'flamengo-dancer':
-      return const [
-        _ThreadComment(
-          name: 'Shirley Friedman',
-          dateLabel: '20 Nov',
-          body: 'The feathers! The drums! Incredible.',
-        ),
-      ];
-    default:
-      return const [];
-  }
-}
-
 class _GenerateVideoButton extends StatelessWidget {
-  const _GenerateVideoButton({this.onTap});
+  const _GenerateVideoButton({
+    required this.generating,
+    required this.hasGenerated,
+    this.onTap,
+  });
 
+  final bool generating;
+  final bool hasGenerated;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    // Base44: solid #D9A52A + clapperboard + GENERATE VIDEO
     const labelColor = Color(0xFF000000);
+    final label = generating
+        ? AppConstant.generatingEllipsis
+        : (hasGenerated
+            ? AppConstant.generateAnotherVideo
+            : AppConstant.generateVideo);
     return SizedBox(
       width: double.infinity,
       child: Material(
@@ -295,13 +512,23 @@ class _GenerateVideoButton extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(
-                  Icons.movie_creation_outlined,
-                  size: 16,
-                  color: labelColor,
-                ),
+                if (generating)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: labelColor,
+                    ),
+                  )
+                else
+                  const Icon(
+                    Icons.movie_creation_outlined,
+                    size: 16,
+                    color: labelColor,
+                  ),
                 8.width,
-                AppConstant.generateVideo.toText(
+                label.toText(
                   color: labelColor,
                   fontSize: 12,
                   fontWeight: AppStyle.w700,
@@ -316,9 +543,15 @@ class _GenerateVideoButton extends StatelessWidget {
   }
 }
 
-class _ShareWithFumbleButton extends StatelessWidget {
-  const _ShareWithFumbleButton({this.onTap});
+class _OutlinedActionButton extends StatelessWidget {
+  const _OutlinedActionButton({
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
 
+  final IconData icon;
+  final String label;
   final VoidCallback? onTap;
 
   @override
@@ -341,14 +574,55 @@ class _ShareWithFumbleButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                AppIcons.share,
-                size: 16,
+              Icon(icon, size: 16, color: AppColors.primaryMuted),
+              8.width,
+              label.toText(
                 color: AppColors.primaryMuted,
+                fontSize: 12,
+                fontWeight: AppStyle.w700,
+                letterSpacing: 1.44,
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShareWithFumbleButton extends StatelessWidget {
+  const _ShareWithFumbleButton({this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final color = enabled
+        ? AppColors.primaryMuted
+        : AppColors.primaryMuted.withValues(alpha: 0.40);
+    return Material(
+      color: AppColors.clear,
+      borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+            border: Border.all(
+              color: color.withValues(alpha: enabled ? 0.50 : 0.35),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(AppIcons.share, size: 16, color: color),
               8.width,
               AppConstant.shareWithAFumble.toText(
-                color: AppColors.primaryMuted,
+                color: color,
                 fontSize: 12,
                 fontWeight: AppStyle.w700,
                 letterSpacing: 1.44,

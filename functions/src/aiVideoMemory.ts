@@ -12,7 +12,7 @@ const db = admin.firestore();
 const bucket = () => admin.storage().bucket();
 
 /** Backend-controlled cost (never trust the client). Video is more expensive. */
-export const VIDEO_GENERATION_TOKEN_COST = 2;
+export const VIDEO_GENERATION_TOKEN_COST = 20;
 
 /**
  * Fal Kling 4.0 Reference-to-Video.

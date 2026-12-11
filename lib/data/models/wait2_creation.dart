@@ -9,6 +9,7 @@ class Wait2Creation {
     required this.sourceMode,
     required this.prompt,
     required this.status,
+    this.presetId,
     this.referenceImageUrls = const [],
     this.sourceMediaUrls = const [],
     this.outputImageUrl,
@@ -22,10 +23,11 @@ class Wait2Creation {
 
   final String id;
   final String ownerUid;
-  final String creationType; // ai_image | gallery_video
-  final String sourceMode; // generate_with_ai | from_gallery
+  final String creationType; // ai_image | gallery_video | preset_video
+  final String sourceMode; // generate_with_ai | from_gallery | preset
   final String prompt;
   final String status;
+  final String? presetId;
   final List<String> referenceImageUrls;
   final List<String> sourceMediaUrls;
   final String? outputImageUrl;
@@ -37,7 +39,9 @@ class Wait2Creation {
   final DateTime? updatedAt;
 
   bool get isImage => creationType == 'ai_image';
-  bool get isVideo => creationType == 'gallery_video';
+  bool get isVideo =>
+      creationType == 'gallery_video' || creationType == 'preset_video';
+  bool get isPresetVideo => creationType == 'preset_video';
   bool get succeeded => status == 'succeeded';
   bool get isRunning => status == 'pending' || status == 'running';
 
@@ -72,6 +76,7 @@ class Wait2Creation {
       sourceMode: (data['sourceMode'] as String?)?.trim() ?? '',
       prompt: (data['prompt'] as String?)?.trim() ?? '',
       status: (data['status'] as String?)?.trim() ?? 'pending',
+      presetId: (data['presetId'] as String?)?.trim(),
       referenceImageUrls: urls(data['referenceImageUrls']),
       sourceMediaUrls: urls(data['sourceMediaUrls']),
       outputImageUrl: (data['outputImageUrl'] as String?)?.trim(),

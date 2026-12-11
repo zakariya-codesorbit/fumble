@@ -11,12 +11,20 @@ import '../../data/models/connection.dart';
 import '../../data/models/half_fumble.dart';
 import '../../data/models/user_profile.dart';
 import '../../data/models/user_block.dart';
+import '../../data/models/playground_adventure.dart';
+import '../../data/models/playground_creation.dart';
 import '../../data/models/wait2_creation.dart';
+import '../../data/models/wait2_preset.dart';
 import '../../data/repositories/connection_repository.dart';
+import '../../data/repositories/playground_preset_repository.dart';
+import '../../data/repositories/wait2_preset_repository.dart';
+import '../../state/controllers/paginated_presets_controller.dart';
 import '../../data/repositories/fumble_code_repository.dart';
 import '../../data/repositories/half_fumble_repository.dart';
 import '../../data/repositories/moderation_repository.dart';
 import '../../data/repositories/user_repository.dart';
+import '../../data/repositories/wait2_preset_share_repository.dart';
+import '../../data/models/wait2_preset_share.dart';
 import '../../services/auth/auth_service.dart';
 import '../../services/fumble/fumble_service.dart';
 import '../../services/half_fumble/invite_link_service.dart';
@@ -28,8 +36,11 @@ import '../../services/ai/ai_image_memory_service.dart';
 import '../../services/ai/ai_video_memory_service.dart';
 import '../../services/ai/half_fumble_ai_image_service.dart';
 import '../../services/ai/make_my_picture_ai_service.dart';
+import '../../services/ai/playground_ai_video_service.dart';
 import '../../services/ai/wait_2_ai_image_service.dart';
 import '../../services/ai/wait_2_ai_video_service.dart';
+import '../../services/network/connection_manager.dart';
+import '../../services/storage/preset_asset_resolver.dart';
 import '../../services/storage/profile_photo_service.dart';
 import '../../services/storage/wait2_media_service.dart';
 
@@ -62,6 +73,100 @@ final wait2AiVideoServiceProvider = Provider<Wait2AiVideoService>((ref) {
   return Wait2AiVideoService();
 });
 
+final playgroundAiVideoServiceProvider = Provider<PlaygroundAiVideoService>((
+  ref,
+) {
+  return PlaygroundAiVideoService();
+});
+
+/// One resolver for both catalogs so resolved asset URLs are cached once.
+final presetAssetResolverProvider = Provider<PresetAssetResolver>((ref) {
+  return PresetAssetResolver();
+});
+
+final wait2PresetRepositoryProvider = Provider<Wait2PresetRepository>((ref) {
+  return Wait2PresetRepository(
+    assets: ref.watch(presetAssetResolverProvider),
+  );
+});
+
+final playgroundPresetRepositoryProvider =
+    Provider<PlaygroundPresetRepository>((ref) {
+      return PlaygroundPresetRepository(
+        assets: ref.watch(presetAssetResolverProvider),
+      );
+    });
+
+/// Builds a preset list controller that re-resolves cached asset URLs on
+/// refresh and retries a failed request by itself when connectivity returns.
+PaginatedPresetsController<T> _presetListController<T>(
+  Ref ref, {
+  required PresetPageFetcher<T> fetchPage,
+}) {
+  final assets = ref.watch(presetAssetResolverProvider);
+  final controller = PaginatedPresetsController<T>(
+    fetchPage,
+    onReload: assets.clear,
+  );
+  final connectivity = ConnectionManager().connectionStream.listen((online) {
+    if (online) controller.retryAfterReconnect();
+  });
+  ref.onDispose(connectivity.cancel);
+  controller.loadInitial();
+  return controller;
+}
+
+final wait2PresetsControllerProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedPresetsController<Wait2Preset>,
+      PaginatedPresetsState<Wait2Preset>
+    >((ref) {
+      final repo = ref.watch(wait2PresetRepositoryProvider);
+      return _presetListController<Wait2Preset>(
+        ref,
+        fetchPage: ({startAfter}) => repo.fetchActivePage(startAfter: startAfter),
+      );
+    });
+
+final playgroundPresetsControllerProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedPresetsController<PlaygroundAdventure>,
+      PaginatedPresetsState<PlaygroundAdventure>
+    >((ref) {
+      final repo = ref.watch(playgroundPresetRepositoryProvider);
+      return _presetListController<PlaygroundAdventure>(
+        ref,
+        fetchPage: ({startAfter}) => repo.fetchActivePage(startAfter: startAfter),
+      );
+    });
+
+/// One preset by document id (detail screens, shared-preset tiles). Reuses the
+/// loaded list when the tab is alive; never starts the list load from here.
+/// Null means deleted or deactivated.
+final wait2PresetByIdProvider = FutureProvider.autoDispose
+    .family<Wait2Preset?, String>((ref, presetId) async {
+      final id = presetId.trim();
+      if (id.isEmpty) return null;
+      if (ref.exists(wait2PresetsControllerProvider)) {
+        for (final p in ref.read(wait2PresetsControllerProvider).items) {
+          if (p.id == id) return p;
+        }
+      }
+      return ref.read(wait2PresetRepositoryProvider).getById(id);
+    });
+
+final playgroundPresetByIdProvider = FutureProvider.autoDispose
+    .family<PlaygroundAdventure?, String>((ref, adventureId) async {
+      final id = adventureId.trim();
+      if (id.isEmpty) return null;
+      if (ref.exists(playgroundPresetsControllerProvider)) {
+        for (final p in ref.read(playgroundPresetsControllerProvider).items) {
+          if (p.id == id) return p;
+        }
+      }
+      return ref.read(playgroundPresetRepositoryProvider).getById(id);
+    });
+
 final wait2MediaServiceProvider = Provider<Wait2MediaService>((ref) {
   return Wait2MediaService();
 });
@@ -81,6 +186,40 @@ final wait2CreationsProvider =
       .limit(24)
       .snapshots()
       .map((snap) => snap.docs.map(Wait2Creation.fromDoc).toList());
+});
+
+/// Owner's Playground adventure creations (newest first).
+final playgroundCreationsProvider =
+    StreamProvider.autoDispose<List<PlaygroundCreation>>((ref) {
+  final uid = ref.watch(authServiceProvider).currentUser?.uid;
+  if (uid == null) {
+    return Stream.value(const <PlaygroundCreation>[]);
+  }
+  return FirebaseFirestore.instance
+      .collection('users')
+      .doc(uid)
+      .collection('playgroundCreations')
+      .orderBy('createdAt', descending: true)
+      .limit(24)
+      .snapshots()
+      .map((snap) => snap.docs.map(PlaygroundCreation.fromDoc).toList());
+});
+
+final wait2PresetShareRepositoryProvider =
+    Provider<Wait2PresetShareRepository>((ref) {
+  return Wait2PresetShareRepository(
+    presets: ref.watch(wait2PresetRepositoryProvider),
+  );
+});
+
+/// Presets shared **to** the signed-in user.
+final wait2IncomingPresetSharesProvider =
+    StreamProvider.autoDispose<List<Wait2PresetShare>>((ref) {
+  final uid = ref.watch(authServiceProvider).currentUser?.uid;
+  if (uid == null) {
+    return Stream.value(const <Wait2PresetShare>[]);
+  }
+  return ref.watch(wait2PresetShareRepositoryProvider).watchIncoming(uid);
 });
 
 final voiceMemoryServiceProvider = Provider<VoiceMemoryService>((ref) {

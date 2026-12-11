@@ -5,21 +5,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/connection.dart';
-import 'package:fumble/data/models/half_fumble.dart';
 import 'package:fumble/data/models/playground_adventure.dart';
+import 'package:fumble/data/models/playground_creation.dart';
+import 'package:fumble/services/ai/wait_2_ai_image_service.dart';
+import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
+import 'package:fumble/view/screens/connections_screen/components/ai_image_generating_overlay.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
-import 'package:fumble/view/screens/my_fumble_screen/components/profile_actions.dart';
+import 'package:fumble/view/screens/setting_screen/components/setting_actions.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
+import 'package:fumble/view/widgets/feedback/preset_grid_skeleton.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
 import 'package:fumble/view/widgets/layout/profile_avatar.dart';
 import 'package:fumble/view/widgets/media/ai_test_video_player.dart';
+import 'package:fumble/view/widgets/media/video_player_actions.dart';
 
 class FumblePlaygroundDetailArgs {
   const FumblePlaygroundDetailArgs({required this.adventureId});
@@ -41,15 +46,15 @@ class _ThreadComment {
   final String? photoUrl;
 }
 
-/// Fumbled + Half Fumble contacts shown in the playground picker (Base44).
+/// Connected Fumble only — profiles shown when the user is connected.
 class _PickerPerson {
   const _PickerPerson({
-    required this.id,
+    required this.peerUid,
     required this.name,
     this.photoUrl,
   });
 
-  final String id;
+  final String peerUid;
   final String name;
   final String? photoUrl;
 }
@@ -66,17 +71,11 @@ class FumblePlaygroundDetailScreen extends ConsumerStatefulWidget {
 
 class _FumblePlaygroundDetailScreenState
     extends ConsumerState<FumblePlaygroundDetailScreen> {
-  String? _selectedId;
+  String? _selectedPeerUid;
   final _commentController = TextEditingController();
-  late final List<_ThreadComment> _comments;
-
-  @override
-  void initState() {
-    super.initState();
-    _comments = List<_ThreadComment>.from(
-      _demoCommentsFor(widget.adventureId),
-    );
-  }
+  final _comments = <_ThreadComment>[];
+  var _generating = false;
+  String? _generatedVideoUrl;
 
   @override
   void dispose() {
@@ -84,9 +83,111 @@ class _FumblePlaygroundDetailScreenState
     super.dispose();
   }
 
-  void _comingSoon() => showAppToast(AppConstant.aiComingSoon);
+  List<_PickerPerson> _pickerPeople(List<Connection> connections) {
+    return [
+      for (final c in connections)
+        _PickerPerson(
+          peerUid: c.peerUid,
+          name: c.name,
+          photoUrl: c.photoUrl,
+        ),
+    ];
+  }
+
+  bool get _isBusy {
+    if (_generating) return true;
+    final creations =
+        ref.read(playgroundCreationsProvider).valueOrNull ??
+        const <PlaygroundCreation>[];
+    return _isRemoteGenerating(creations);
+  }
+
+  Future<bool> _confirmLeaveWhileGenerating() async {
+    var confirmed = false;
+    await SettingActions.showConfirmSheet(
+      context: context,
+      title: AppConstant.aiGenerationLeaveTitle,
+      description: AppConstant.aiGenerationLeaveBody,
+      primaryCta: AppConstant.aiGenerationLeaveCta,
+      destructive: false,
+      onPrimaryTap: () => confirmed = true,
+    );
+    return confirmed;
+  }
+
+  Future<void> _onBack() async {
+    if (_isBusy) {
+      final leave = await _confirmLeaveWhileGenerating();
+      if (!leave || !mounted) return;
+    }
+    pop();
+  }
+
+  Future<void> _generateVideo({
+    required PlaygroundAdventure adventure,
+    required _PickerPerson person,
+  }) async {
+    if (_isBusy) return;
+    if (!await NetworkGuard.ensureOnline()) return;
+
+    final profile = ref.read(currentUserProfileProvider).valueOrNull;
+    final ownerPhoto = profile?.photoUrl?.trim() ?? '';
+    final hasOwnerPhoto =
+        ownerPhoto.startsWith('http://') || ownerPhoto.startsWith('https://');
+    if (!hasOwnerPhoto) {
+      showAppToast(AppConstant.playgroundNeedProfilePhoto, isError: true);
+      return;
+    }
+
+    final peerPhoto = person.photoUrl?.trim() ?? '';
+    final hasPeerPhoto =
+        peerPhoto.startsWith('http://') || peerPhoto.startsWith('https://');
+    if (!hasPeerPhoto) {
+      showAppToast(AppConstant.playgroundNeedPeerPhoto, isError: true);
+      return;
+    }
+
+    if (adventure.imageUrl.trim().isEmpty) {
+      showAppToast(AppConstant.playgroundNeedSourceImage, isError: true);
+      return;
+    }
+
+    if (!await NetworkGuard.ensureOnline()) return;
+
+    setState(() => _generating = true);
+    try {
+      final result = await ref
+          .read(playgroundAiVideoServiceProvider)
+          .generate(adventure: adventure, peerUid: person.peerUid);
+      if (!mounted) return;
+      final url = result.outputVideoUrl?.trim() ?? '';
+      setState(() {
+        _generating = false;
+        if (url.isNotEmpty) _generatedVideoUrl = url;
+      });
+      showAppToast(AppConstant.playgroundVideoReady);
+      ref.invalidate(currentUserProfileProvider);
+      ref.invalidate(playgroundCreationsProvider);
+    } on Wait2AiException catch (e) {
+      if (!mounted) return;
+      setState(() => _generating = false);
+      showAppToast(e.message, isError: true);
+    } catch (e, st) {
+      debugPrint('[PlaygroundVideo] unexpected: $e\n$st');
+      if (!mounted) return;
+      setState(() => _generating = false);
+      showAppToast(AppConstant.playgroundVideoFailed, isError: true);
+    }
+  }
+
+  Future<void> _saveVideo(String url) async {
+    if (_isBusy) return;
+    if (!await NetworkGuard.ensureOnline()) return;
+    await VideoPlayerActions.download(url: url);
+  }
 
   void _postComment() {
+    if (_isBusy) return;
     final text = _commentController.text.trim();
     if (text.isEmpty) return;
     final me = ref.read(currentUserProfileProvider).valueOrNull;
@@ -108,271 +209,350 @@ class _FumblePlaygroundDetailScreenState
     });
   }
 
-  List<_PickerPerson> _pickerPeople({
-    required List<Connection> connections,
-    required List<HalfFumble> halfFumbles,
-  }) {
-    final people = <_PickerPerson>[
-      for (final c in connections)
-        _PickerPerson(
-          id: 'c:${c.peerUid}',
-          name: c.name,
-          photoUrl: c.photoUrl,
-        ),
-      for (final h in halfFumbles)
-        if (h.status.isActive || h.status == HalfFumbleStatus.fumbled)
-          _PickerPerson(
-            id: 'h:${h.id}',
-            name: h.name,
-            photoUrl: h.photoUrl,
-          ),
-    ];
-    // Design QA: always append Base44-style dummy contacts not already present.
-    final seen = {
-      for (final p in people) p.name.trim().toLowerCase(),
-    };
-    for (final dummy in _demoPickerPeople) {
-      final key = dummy.name.trim().toLowerCase();
-      if (seen.contains(key)) continue;
-      people.add(dummy);
-      seen.add(key);
+  String? _latestAdventureVideoUrl(List<PlaygroundCreation> creations) {
+    final key = widget.adventureId.trim().toLowerCase();
+    for (final c in creations) {
+      if (!c.isPlaygroundVideo || !c.succeeded) continue;
+      if ((c.adventureId ?? '').trim().toLowerCase() != key) continue;
+      final url = c.outputVideoUrl?.trim() ?? '';
+      if (url.isNotEmpty) return url;
     }
-    return people;
+    return null;
+  }
+
+  bool _isRemoteGenerating(List<PlaygroundCreation> creations) {
+    final key = widget.adventureId.trim().toLowerCase();
+    return creations.any(
+      (c) =>
+          c.isPlaygroundVideo &&
+          c.isRunning &&
+          (c.adventureId ?? '').trim().toLowerCase() == key,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final adventure =
-        PlaygroundAdventures.byId(widget.adventureId) ??
-        PlaygroundAdventures.all.first;
-    final connections =
-        ref.watch(connectionsProvider).valueOrNull ?? const <Connection>[];
-    final halfFumbles =
-        ref.watch(halfFumblesProvider).valueOrNull ?? const <HalfFumble>[];
-    final people = _pickerPeople(
-      connections: connections,
-      halfFumbles: halfFumbles,
-    );
+    final adventureAsync =
+        ref.watch(playgroundPresetByIdProvider(widget.adventureId));
+    final adventure = adventureAsync.valueOrNull;
+    final connectionsAsync = ref.watch(connectionsProvider);
+    final connections = connectionsAsync.valueOrNull ?? const <Connection>[];
+    final people = _pickerPeople(connections);
     final aiCoins =
         ref.watch(currentUserProfileProvider).valueOrNull?.aiCoins ?? 0;
+    final creations =
+        ref.watch(playgroundCreationsProvider).valueOrNull ??
+        const <PlaygroundCreation>[];
+    final remoteGenerating = _isRemoteGenerating(creations);
+    final generating = _generating || remoteGenerating;
+    final streamedUrl = _latestAdventureVideoUrl(creations);
+    final generatedUrl = (_generatedVideoUrl ?? streamedUrl)?.trim();
+    final hasGenerated = generatedUrl != null && generatedUrl.isNotEmpty;
+
     _PickerPerson? selected;
     for (final p in people) {
-      if (p.id == _selectedId) {
+      if (p.peerUid == _selectedPeerUid) {
         selected = p;
         break;
       }
     }
-    final canGenerate = selected != null;
+    // Drop selection if the connection list no longer includes them.
+    if (_selectedPeerUid != null && selected == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() => _selectedPeerUid = null);
+      });
+    }
+
+    final canGenerate = selected != null && !generating;
     final selectedLabel =
         selected == null ? AppConstant.pickAFumbleAbove : selected.name;
+    final previewUrl = hasGenerated ? generatedUrl : adventure?.videoUrl;
 
-    return BaseScreenWidget(
-      builder: (context) => ScaffoldContent(
-        appBar: AppAppBar(
-          // Base44: text-xl font-bold uppercase tracking-tight
-          title: adventure.title,
-          showBack: true,
-          onBack: pop,
-          headingBelowActions: true,
-          titleFontSize: 20,
-          titleFontWeight: AppStyle.w700,
-          actions: [
-            AiCoinsBadge(
-              count: aiCoins,
-              onTap: ProfileActions.showAiImageComingSoon,
-            ),
-          ],
+    if (adventureAsync.isLoading && adventure == null) {
+      return BaseScreenWidget(
+        builder: (context) => ScaffoldContent(
+          appBar: AppAppBar(
+            title: AppConstant.brand,
+            brandTitle: true,
+            showBack: true,
+            onBack: pop,
+          ),
+          body: const PresetDetailSkeleton(),
         ),
-        body: Stack(
-          children: [
-            // Base44: absolute inset-x-0 top-0 h-64 opacity-30 + gradient
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 256,
-              child: IgnorePointer(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Opacity(
-                      opacity: 0.30,
-                      child: CachedNetworkImage(
-                        imageUrl: adventure.imageUrl,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, _, _) =>
-                            const ColoredBox(color: AppColors.background),
+      );
+    }
+
+    if (adventure == null || !adventure.isActive) {
+      return BaseScreenWidget(
+        builder: (context) => ScaffoldContent(
+          appBar: AppAppBar(
+            title: AppConstant.brand,
+            brandTitle: true,
+            showBack: true,
+            onBack: pop,
+          ),
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppConstant.playgroundAdventureUnavailable.toText(
+                    color: AppColors.textSecondary,
+                    fontSize: 15,
+                    fontWeight: AppStyle.w500,
+                    textAlign: TextAlign.center,
+                    lineHeight: 1.4,
+                  ),
+                  if (adventureAsync.hasError) ...[
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () => ref.invalidate(
+                        playgroundPresetByIdProvider(widget.adventureId),
                       ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            AppColors.background.withValues(alpha: 0.35),
-                            AppColors.background.withValues(alpha: 0.70),
-                            AppColors.background,
-                          ],
-                        ),
+                      child: AppConstant.retry.toText(
+                        color: AppColors.primary,
+                        fontSize: 14,
+                        fontWeight: AppStyle.w700,
                       ),
                     ),
                   ],
-                ),
+                ],
               ),
             ),
-            // Horizontal 20 only — matches THE THREAD / picker / actions edges
-            ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+          ),
+        ),
+      );
+    }
+
+    return PopScope(
+      canPop: !generating,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _onBack();
+      },
+      child: BaseScreenWidget(
+        builder: (context) => ScaffoldContent(
+          appBar: AppAppBar(
+            title: adventure.title,
+            showBack: true,
+            onBack: _onBack,
+            headingBelowActions: true,
+            titleFontSize: 20,
+            titleFontWeight: AppStyle.w700,
+            actions: [
+              AiCoinsBadge(count: aiCoins),
+            ],
+          ),
+          body: GestureDetector(
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            behavior: HitTestBehavior.opaque,
+            child: Stack(
               children: [
-                const SizedBox(height: 16),
-                AppConstant.whoAreYouFumblingWith.toText(
-                  color: AppColors.primary,
-                  fontSize: 12,
-                  fontWeight: AppStyle.w700,
-                  letterSpacing: 1.68,
-                  textAlign: TextAlign.start,
-                ),
-                const SizedBox(height: 12),
-                _FumblePickerGrid(
-                  people: people,
-                  selectedId: _selectedId,
-                  onSelect: (id) => setState(() => _selectedId = id),
-                ),
-                // Base44: mt-7 flex flex-col items-center gap-3
-                const SizedBox(height: 28),
-                Column(
-                  children: [
-                    _SelectedFumbleAvatar(person: selected),
-                    const SizedBox(height: 12),
-                    selectedLabel.toText(
-                      color: AppColors.textPrimary,
-                      fontSize: 18,
-                      fontWeight: AppStyle.w700,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    _GenerateAdventureButton(
-                      enabled: canGenerate,
-                      onPressed: canGenerate ? _comingSoon : null,
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: AppColors.primaryMuted.withValues(
-                            alpha: 0.30,
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 256,
+                  child: IgnorePointer(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Opacity(
+                          opacity: 0.30,
+                          child: adventure.displayImageUrl.trim().isEmpty
+                              ? const ColoredBox(color: AppColors.background)
+                              : CachedNetworkImage(
+                                  imageUrl: adventure.displayImageUrl,
+                                  fit: BoxFit.cover,
+                                  placeholder: (_, _) =>
+                                      const PresetImageShimmer(),
+                                  errorWidget: (_, _, _) => const ColoredBox(
+                                    color: AppColors.background,
+                                  ),
+                                ),
+                        ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                AppColors.background.withValues(alpha: 0.35),
+                                AppColors.background.withValues(alpha: 0.70),
+                                AppColors.background,
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: AiTestVideoPlayer(
-                        url: adventure.videoUrl,
-                        posterImageUrl: adventure.imageUrl,
-                        aspectRatio: 9 / 16,
-                        fit: BoxFit.cover,
-                        backgroundColor: AppColors.background,
-                        borderRadius: BorderRadius.circular(15),
-                        showBorder: false,
-                      ),
+                      ],
+                    ),
+                  ),
+                ),
+                ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  children: [
+                    const SizedBox(height: 16),
+                    AppConstant.whoAreYouFumblingWith.toText(
+                      color: AppColors.primary,
+                      fontSize: 12,
+                      fontWeight: AppStyle.w700,
+                      letterSpacing: 1.68,
+                      textAlign: TextAlign.start,
                     ),
                     const SizedBox(height: 12),
-                    _ShareWithFumbleButton(onTap: _comingSoon),
+                    if (connectionsAsync.isLoading && people.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      )
+                    else if (people.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: AppConstant.playgroundNoConnections.toText(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                          fontWeight: AppStyle.w500,
+                          textAlign: TextAlign.center,
+                          lineHeight: 1.4,
+                        ),
+                      )
+                    else
+                      _FumblePickerGrid(
+                        people: people,
+                        selectedPeerUid: _selectedPeerUid,
+                        enabled: !generating,
+                        onSelect: (peerUid) {
+                          if (generating) return;
+                          setState(() => _selectedPeerUid = peerUid);
+                        },
+                      ),
+                    const SizedBox(height: 28),
+                    Column(
+                      children: [
+                        _SelectedFumbleAvatar(person: selected),
+                        const SizedBox(height: 12),
+                        selectedLabel.toText(
+                          color: AppColors.textPrimary,
+                          fontSize: 18,
+                          fontWeight: AppStyle.w700,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        _GenerateAdventureButton(
+                          enabled: canGenerate,
+                          generating: generating,
+                          hasGenerated: hasGenerated,
+                          onPressed: canGenerate && selected != null
+                              ? () => _generateVideo(
+                                    adventure: adventure,
+                                    person: selected!,
+                                  )
+                              : null,
+                        ),
+                        if (generating) ...[
+                          const SizedBox(height: 10),
+                          AppConstant.playgroundVideoTakesAboutAMinute.toText(
+                            color: AppColors.textSecondary,
+                            fontSize: 13,
+                            fontWeight: AppStyle.w400,
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppColors.primaryMuted.withValues(
+                                alpha: 0.30,
+                              ),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: generating
+                              ? SizedBox(
+                                  width: double.infinity,
+                                  height: AppConstant.wait2PreviewMaxHeight,
+                                  child: const AiImageGeneratingOverlay(
+                                    messages: AppConstant
+                                        .playgroundVideoGeneratingMessages,
+                                    icon: null,
+                                  ),
+                                )
+                              : AiTestVideoPlayer(
+                                  key: ValueKey(
+                                    previewUrl ?? adventure.displayImageUrl,
+                                  ),
+                                  url: previewUrl,
+                                  posterImageUrl: adventure.displayImageUrl,
+                                  aspectRatio: 9 / 16,
+                                  fit: BoxFit.cover,
+                                  backgroundColor: AppColors.background,
+                                  borderRadius: BorderRadius.circular(15),
+                                  showBorder: false,
+                                  autoPlay: hasGenerated,
+                                ),
+                        ),
+                        if (hasGenerated && !generating) ...[
+                          const SizedBox(height: 12),
+                          _OutlinedActionButton(
+                            icon: Icons.check_rounded,
+                            label: AppConstant.saveThisVideo,
+                            onTap: () => _saveVideo(generatedUrl),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        _ShareWithFumbleButton(
+                          onTap: generating
+                              ? null
+                              : () => showAppToast(AppConstant.aiComingSoon),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 32),
+                    _ThreadCard(
+                      comments: _comments,
+                      controller: _commentController,
+                      onPost: _postComment,
+                    ),
+                    const SizedBox(height: 24),
                   ],
                 ),
-                // Same 20 edge padding as picker + actions
-                const SizedBox(height: 32),
-                _ThreadCard(
-                  comments: _comments,
-                  controller: _commentController,
-                  onPost: _postComment,
-                ),
-                const SizedBox(height: 24),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-List<_ThreadComment> _demoCommentsFor(String adventureId) {
-  if (adventureId != 'moon_landing') return const [];
-  return const [
-    _ThreadComment(
-      name: 'Anmol Singh',
-      dateLabel: '28 Nov',
-      body: 'Yup. The Eagles have landed! Haha.',
-    ),
-    _ThreadComment(
-      name: 'Jason Williams',
-      dateLabel: '28 Nov',
-      body: 'Oh. we landed on the moon!? haha',
-    ),
-  ];
-}
-
-/// Base44 playground picker contacts — for layout/design checks.
-const _demoPickerPeople = <_PickerPerson>[
-  _PickerPerson(id: 'demo:sarah', name: 'Sarah Johnson'),
-  _PickerPerson(
-    id: 'demo:jason',
-    name: 'Jason Williams',
-    photoUrl:
-        'https://media.base44.com/images/public/6a789d07ec305ded14034c10/3b00b8c25_SunnyCoastalSelfiewithPalms1.png',
-  ),
-  _PickerPerson(id: 'demo:latoya', name: 'Latoya Watkins'),
-  _PickerPerson(
-    id: 'demo:oliver',
-    name: 'Oliver Mann',
-    photoUrl:
-        'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/d9383b940_1000174189.jpg',
-  ),
-  _PickerPerson(
-    id: 'demo:shirley',
-    name: 'Shirley Friedman',
-    photoUrl:
-        'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/41074dd35896c1cb6afe7ebc11ab9982_shirley-friedman.png',
-  ),
-  _PickerPerson(
-    id: 'demo:david',
-    name: 'David Kim',
-    photoUrl:
-        'https://base44.app/api/apps/6a789d07ec305ded14034c10/files/mp/public/6a789d07ec305ded14034c10/06fcb3b50_david-kim.png',
-  ),
-  _PickerPerson(
-    id: 'demo:marcus',
-    name: 'Marcus Lee',
-    photoUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e',
-  ),
-];
-
 class _FumblePickerGrid extends StatelessWidget {
   const _FumblePickerGrid({
     required this.people,
-    required this.selectedId,
+    required this.selectedPeerUid,
     required this.onSelect,
+    this.enabled = true,
   });
 
   final List<_PickerPerson> people;
-  final String? selectedId;
+  final String? selectedPeerUid;
   final ValueChanged<String> onSelect;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    if (people.isEmpty) {
-      return AppConstant.pickAFumbleAbove.toText(
-        color: AppColors.textSecondary,
-        fontSize: 13,
-        fontWeight: AppStyle.w500,
-        textAlign: TextAlign.center,
-      );
-    }
-
-    // Base44: grid grid-cols-3 gap-3 — cards ~103×112
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -385,12 +565,12 @@ class _FumblePickerGrid extends StatelessWidget {
       ),
       itemBuilder: (context, index) {
         final person = people[index];
-        final selected = person.id == selectedId;
+        final selected = person.peerUid == selectedPeerUid;
         return _FumblePickCard(
           name: person.name,
           photoUrl: person.photoUrl,
           selected: selected,
-          onTap: () => onSelect(person.id),
+          onTap: enabled ? () => onSelect(person.peerUid) : null,
         );
       },
     );
@@ -412,7 +592,6 @@ class _FumblePickCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Base44: rounded-2xl border p-3; selected border-[#D9A52A] bg-[#D9A52A]/10
     return Material(
       color: AppColors.clear,
       borderRadius: BorderRadius.circular(16),
@@ -476,7 +655,6 @@ class _SelectedFumbleAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Base44: h-24 w-24 border-2 border-[#D9A52A]
     const size = 96.0;
     final hasPhoto = (person?.photoUrl ?? '').trim().isNotEmpty;
     return Container(
@@ -512,21 +690,28 @@ class _SelectedFumbleAvatar extends StatelessWidget {
 class _GenerateAdventureButton extends StatelessWidget {
   const _GenerateAdventureButton({
     required this.enabled,
+    required this.generating,
+    required this.hasGenerated,
     this.onPressed,
   });
 
   final bool enabled;
+  final bool generating;
+  final bool hasGenerated;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    // Base44: w-full max-w-xs rounded-full bg-[#D9A52A] px-6 py-3
-    // text-xs font-bold uppercase tracking-[.12em] text-black
     const labelColor = Color(0xFF000000);
+    final label = generating
+        ? AppConstant.generatingEllipsis
+        : (hasGenerated
+              ? AppConstant.generateAnotherAdventure
+              : AppConstant.generateAdventure);
     return SizedBox(
       width: double.infinity,
       child: Material(
-        color: enabled
+        color: enabled || generating
             ? AppColors.primaryMuted
             : AppColors.primaryMuted.withValues(alpha: 0.40),
         borderRadius: BorderRadius.circular(AppStyle.radiusPill),
@@ -535,15 +720,78 @@ class _GenerateAdventureButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppStyle.radiusPill),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            child: AppConstant.generateAdventure.toText(
-              color: enabled
-                  ? labelColor
-                  : labelColor.withValues(alpha: 0.55),
-              fontSize: 12,
-              fontWeight: AppStyle.w700,
-              letterSpacing: 1.44,
-              textAlign: TextAlign.center,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (generating) ...[
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: labelColor,
+                    ),
+                  ),
+                  8.width,
+                ],
+                label.toText(
+                  color: enabled || generating
+                      ? labelColor
+                      : labelColor.withValues(alpha: 0.55),
+                  fontSize: 12,
+                  fontWeight: AppStyle.w700,
+                  letterSpacing: 1.44,
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OutlinedActionButton extends StatelessWidget {
+  const _OutlinedActionButton({
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.clear,
+      borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppStyle.radiusPill),
+            border: Border.all(
+              color: AppColors.primaryMuted.withValues(alpha: 0.50),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: AppColors.primaryMuted),
+              8.width,
+              label.toText(
+                color: AppColors.primaryMuted,
+                fontSize: 12,
+                fontWeight: AppStyle.w700,
+                letterSpacing: 1.44,
+              ),
+            ],
           ),
         ),
       ),
@@ -558,8 +806,6 @@ class _ShareWithFumbleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Base44: max-w-xs rounded-full border border-[#D9A52A]/50 px-6 py-3
-    // text-xs font-bold uppercase tracking-[.12em] text-[#D9A52A]
     return Material(
       color: AppColors.clear,
       borderRadius: BorderRadius.circular(AppStyle.radiusPill),
@@ -611,7 +857,6 @@ class _ThreadCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Base44: rounded-2xl border border-[#C59435]/25 bg-card p-4
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -685,7 +930,6 @@ class _ThreadCard extends StatelessWidget {
                 valueListenable: controller,
                 builder: (context, value, _) {
                   final enabled = value.text.trim().isNotEmpty;
-                  // Base44: h-11 w-11 + lucide-send h-4 w-4 (16)
                   return Material(
                     color: enabled
                         ? AppColors.primaryMuted
@@ -736,8 +980,6 @@ class _ThreadCommentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Base44: flex gap-3; avatar h-9 w-9
-    // name+date: items-baseline gap-2; date text-[11px] text-[#808080]
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

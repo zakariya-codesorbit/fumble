@@ -293,6 +293,17 @@ abstract final class AppConstant {
   static const String imageLocked = 'Image locked';
   static const String regenerateVideo = 'Regenerate video';
   static const String generateVideo = 'GENERATE VIDEO';
+  static const String generateAnotherVideo = 'GENERATE ANOTHER VIDEO';
+  static const String generatingEllipsis = 'GENERATING...';
+  static const String wait2VideoTakesAboutAMinute =
+      'The video takes about a minute.';
+  static const String saveThisVideo = 'SAVE THIS VIDEO';
+  static const String wait2PresetNeedProfilePhoto =
+      'Add a profile photo before generating a Wait 2 preset video.';
+  static const String wait2PresetNeedSourceVideo =
+      'This preset has no source video to edit.';
+  static const String wait2PresetNeedSourceImage =
+      'This preset has no source image to personalize.';
   static const String editLabel = 'EDIT';
   static const String aiImagePlaceholder = 'Fumble AI image';
   static const String aiMomentToRemember = 'A MOMENT TO REMEMBER';
@@ -378,6 +389,24 @@ abstract final class AppConstant {
   static const String wait2FumbleComingSoon = 'Wait 2 Fumble is coming soon.';
   static const String wait2MakeYourOwn = 'MAKE YOUR OWN';
   static const String wait2PresetVideos = 'PRESET VIDEOS';
+  static const String wait2PresetsLoading = 'Loading preset adventures…';
+  static const String wait2PresetsEmpty =
+      'No Wait 2 presets are available right now.';
+  static const String wait2PresetsLoadFailed =
+      'Couldn\'t load Wait 2 presets. Pull to refresh or try again.';
+  static const String playgroundPresetsLoading = 'Loading adventures…';
+  static const String playgroundPresetsEmpty =
+      'No Playground adventures are available right now.';
+  static const String playgroundPresetsLoadFailed =
+      'Couldn\'t load Playground adventures. Pull to refresh or try again.';
+  static const String presetsLoadMoreFailed =
+      'Couldn\'t load more presets. Tap to retry.';
+  static const String endOfPresets = 'You\'re all caught up.';
+  static const String loadMorePresets = 'LOAD MORE';
+  static const String presetsOffline =
+      'You\'re offline. Reconnect and we\'ll load the adventures.';
+  static const String presetsRefreshFailed =
+      'Couldn\'t refresh right now. Showing what we already have.';
   static const String whileYouWait2Fumble = 'WHILE YOU WAIT 2 FUMBLE';
   static const String wait2CaptureHint =
       'Capture a 5 to 8 second vertical video of a moment — travels, a night out, whatever you want to remember until it becomes a Fumble.';
@@ -487,7 +516,58 @@ abstract final class AppConstant {
   static const String whoAreYouFumblingWith = 'WHO ARE YOU FUMBLING WITH?';
   static const String pickAFumbleAbove = 'Pick a Fumble above';
   static const String generateAdventure = 'GENERATE ADVENTURE';
+  static const String generateAnotherAdventure = 'GENERATE ANOTHER ADVENTURE';
+  static const String playgroundNoConnections =
+      'Fumble someone first to create an adventure together.';
+  static const String playgroundNeedConnection =
+      'Select a Fumble connection to generate this adventure.';
+  static const String playgroundNeedProfilePhoto =
+      'Add a profile photo before generating a Playground adventure.';
+  static const String playgroundNeedPeerPhoto =
+      'Your Fumble needs a profile photo before generating this adventure.';
+  static const String playgroundNeedSourceImage =
+      'This adventure has no source image to personalize.';
+  static const String playgroundAdventureUnavailable =
+      'This adventure is not available in your current app version.';
+  static const String playgroundVideoReady =
+      'Your Playground adventure video is ready.';
+  static const String playgroundVideoFailed =
+      'We couldn\'t create this adventure video right now. Please try again in a moment.';
+  static const String playgroundVideoTimeout =
+      'Creating your adventure is taking longer than expected. Please try again.';
+  static const String playgroundImageFailed =
+      'We couldn\'t personalize this adventure image right now. Please try again in a moment.';
+  static const String playgroundVideoTakesAboutAMinute =
+      'The adventure takes about a minute.';
+  static const List<String> playgroundVideoGeneratingMessages = [
+    'Preparing your personalized image…',
+    'Creating your shared video…',
+    'Finalizing your video…',
+  ];
   static const String shareWithAFumble = 'SHARE WITH A FUMBLE';
+  static const String shareYourAdventure = 'SHARE YOUR ADVENTURE';
+  static const String pickAFumble = 'PICK A FUMBLE';
+  static const String selectedLabel = 'SELECTED';
+  static String wait2ShareAdventureHint(String presetTitle) =>
+      'Send your $presetTitle creation to one of your Fumbles.';
+  static String shareWithName(String name) =>
+      'SHARE WITH ${name.trim().toUpperCase()}';
+  static String wait2ShareLinkCopied(String name) =>
+      'Link copied — paste it to $name';
+  static String wait2ShareClipboardMessage({
+    required String presetTitle,
+    required String recipientName,
+  }) =>
+      'I shared $presetTitle with you on Fumble. '
+      'Open Connections → Wait 2 Fumble → Shared with you to watch it.';
+  static const String wait2SharedWithYou = 'SHARED WITH YOU';
+  static const String wait2SharedWithYouHint =
+      'Presets your Fumbles sent you — open any to watch.';
+  static const String wait2PresetUnavailable =
+      'This preset is not available in your current app version. Please update Fumble to access it.';
+  static const String wait2ShareNeedConnection =
+      'You can only share with someone you have Fumbled.';
+  static const String wait2SharedBy = 'Shared by';
   static const String playgroundTheThread = 'THE THREAD';
   static const String playgroundThreadHint =
       'Anyone in Fumble can post — say something about this adventure.';

@@ -81,9 +81,13 @@ abstract final class AppRoutes {
     },
     wait2PresetDetail: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;
-      final presetId = args is Wait2PresetDetailArgs
-          ? args.presetId
-          : (args is String ? args : '');
+      if (args is Wait2PresetDetailArgs) {
+        return Wait2PresetDetailScreen(
+          presetId: args.presetId,
+          sharedByName: args.sharedByName,
+        );
+      }
+      final presetId = args is String ? args : '';
       return Wait2PresetDetailScreen(presetId: presetId);
     },
     addSomeone: (context) {

@@ -1,83 +1,227 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:fumble/core/navigation/app_routes.dart';
 import 'package:fumble/core/navigation/router_navigator.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/playground_adventure.dart';
+import 'package:fumble/services/network/connection_manager.dart';
+import 'package:fumble/services/network/network_guard.dart';
+import 'package:fumble/state/controllers/paginated_presets_controller.dart';
+import 'package:fumble/state/providers/app_providers.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/screens/connections_screen/fumble_playground_detail_screen.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
+import 'package:fumble/view/widgets/feedback/app_error_state.dart';
+import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
+import 'package:fumble/view/widgets/feedback/preset_grid_skeleton.dart';
 
-/// Fumble Playground tab — Base44 adventure grid.
-class FumblePlaygroundTab extends StatelessWidget {
+/// Fumble Playground tab — Firebase-driven adventure grid with pagination.
+///
+/// States: skeleton while the first page loads, offline/error with retry,
+/// empty, grid with pull-to-refresh, infinite scroll with a footer (loading
+/// more / retry / end of list).
+class FumblePlaygroundTab extends ConsumerWidget {
   const FumblePlaygroundTab({super.key});
+
+  Future<void> _refresh(
+    PaginatedPresetsController<PlaygroundAdventure> controller,
+  ) async {
+    if (!await NetworkGuard.ensureOnline()) return;
+    final ok = await controller.refresh();
+    if (!ok) showAppToast(AppConstant.presetsRefreshFailed, isError: true);
+  }
+
+  Future<void> _retry(
+    PaginatedPresetsController<PlaygroundAdventure> controller,
+  ) async {
+    if (await NetworkGuard.ensureOnline()) controller.loadInitial();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(playgroundPresetsControllerProvider);
+    final controller = ref.read(playgroundPresetsControllerProvider.notifier);
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: () => _refresh(controller),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.pixels >=
+              notification.metrics.maxScrollExtent - 240) {
+            controller.loadMore();
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20.w, 18.h, 20.w, 14.h),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AppConstant.fumblePlaygroundEyebrow.toText(
+                      color: AppColors.primary,
+                      fontSize: 11,
+                      fontWeight: AppStyle.w600,
+                      letterSpacing: 1.4,
+                    ),
+                    2.height,
+                    AppConstant.fumblePlaygroundHeadline.toText(
+                      color: AppColors.textPrimary,
+                      fontSize: 24,
+                      fontWeight: AppStyle.w700,
+                    ),
+                    2.height,
+                    AppConstant.fumblePlaygroundTagline.toText(
+                      color: AppColors.textPrimary,
+                      fontSize: 11,
+                      fontWeight: AppStyle.w500,
+                      fontStyle: FontStyle.italic,
+                      letterSpacing: 0.8,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (state.isLoading && state.items.isEmpty)
+              SliverToBoxAdapter(
+                child: PresetGridSkeleton(
+                  semanticsLabel: AppConstant.playgroundPresetsLoading,
+                  padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 8.h),
+                  spacing: 12.w,
+                ),
+              )
+            else if (state.hasError && state.items.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: AppErrorState(
+                  message:
+                      isPresetOfflineError(state.error) ||
+                          !ConnectionManager().isConnected
+                      ? AppConstant.presetsOffline
+                      : AppConstant.playgroundPresetsLoadFailed,
+                  onRetry: () => _retry(controller),
+                ),
+              )
+            else if (state.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 28.w),
+                    child: AppConstant.playgroundPresetsEmpty.toText(
+                      color: AppColors.textSecondary,
+                      fontSize: 14,
+                      fontWeight: AppStyle.w500,
+                      textAlign: TextAlign.center,
+                      lineHeight: 1.4,
+                    ),
+                  ),
+                ),
+              )
+            else ...[
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 8.h),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12.w,
+                    mainAxisSpacing: 12.h,
+                    childAspectRatio: 0.72,
+                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final adventure = state.items[index];
+                    return _PlaygroundCard(
+                      adventure: adventure,
+                      onTap: () => push(
+                        AppRoutes.fumblePlaygroundDetail,
+                        arguments: FumblePlaygroundDetailArgs(
+                          adventureId: adventure.id,
+                        ),
+                      ),
+                    );
+                  }, childCount: state.items.length),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: _PresetListFooter(
+                  isLoadingMore: state.isLoadingMore,
+                  reachedEnd: state.reachedEnd,
+                  hasError: state.hasError && state.items.isNotEmpty,
+                  onRetryMore: () => controller.loadMore(retry: true),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PresetListFooter extends StatelessWidget {
+  const _PresetListFooter({
+    required this.isLoadingMore,
+    required this.reachedEnd,
+    required this.hasError,
+    required this.onRetryMore,
+  });
+
+  final bool isLoadingMore;
+  final bool reachedEnd;
+  final bool hasError;
+  final VoidCallback onRetryMore;
 
   @override
   Widget build(BuildContext context) {
-    final adventures = PlaygroundAdventures.all;
-
-    return CustomScrollView(
-      physics: const BouncingScrollPhysics(),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20.w, 18.h, 20.w, 14.h),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppConstant.fumblePlaygroundEyebrow.toText(
-                  color: AppColors.primary,
-                  fontSize: 11,
-                  fontWeight: AppStyle.w600,
-                  letterSpacing: 1.4,
-                ),
-                2.height,
-                AppConstant.fumblePlaygroundHeadline.toText(
-                  color: AppColors.textPrimary,
-                  fontSize: 24,
-                  fontWeight: AppStyle.w700,
-                ),
-                2.height,
-                AppConstant.fumblePlaygroundTagline.toText(
-                  color: AppColors.textPrimary,
-                  fontSize: 11,
-                  fontWeight: AppStyle.w500,
-                  fontStyle: FontStyle.italic,
-                  letterSpacing: 0.8,
-                ),
-              ],
+    if (isLoadingMore) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 28.h),
+        child: PresetGridSkeleton(
+          semanticsLabel: AppConstant.playgroundPresetsLoading,
+          itemCount: 2,
+          padding: EdgeInsets.zero,
+          spacing: 12.w,
+        ),
+      );
+    }
+    if (hasError) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 28.h),
+        child: Center(
+          child: TextButton(
+            onPressed: onRetryMore,
+            child: AppConstant.presetsLoadMoreFailed.toText(
+              color: AppColors.primary,
+              fontSize: 13,
+              fontWeight: AppStyle.w600,
+              textAlign: TextAlign.center,
             ),
           ),
         ),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 24.h),
-          sliver: SliverGrid(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12.w,
-              mainAxisSpacing: 12.h,
-              // Tall enough for image + title + up to 3 description lines.
-              childAspectRatio: 0.72,
-            ),
-            delegate: SliverChildBuilderDelegate((context, index) {
-              final adventure = adventures[index];
-              return _PlaygroundCard(
-                adventure: adventure,
-                onTap: () => push(
-                  AppRoutes.fumblePlaygroundDetail,
-                  arguments: FumblePlaygroundDetailArgs(
-                    adventureId: adventure.id,
-                  ),
-                ),
-              );
-            }, childCount: adventures.length),
-          ),
+      );
+    }
+    if (reachedEnd) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16.w, 4.h, 16.w, 28.h),
+        child: AppConstant.endOfPresets.toText(
+          color: AppColors.textSecondary,
+          fontSize: 12,
+          fontWeight: AppStyle.w500,
+          textAlign: TextAlign.center,
         ),
-      ],
-    );
+      );
+    }
+    return SizedBox(height: 24.h);
   }
 }
 
@@ -89,7 +233,7 @@ class _PlaygroundCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Base44: rounded-2xl border border-white/10 bg-card
+    final imageUrl = adventure.displayImageUrl;
     return Material(
       color: AppColors.clear,
       borderRadius: BorderRadius.circular(16),
@@ -112,16 +256,17 @@ class _PlaygroundCard extends StatelessWidget {
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(15),
                   ),
-                  child: CachedNetworkImage(
-                    imageUrl: adventure.imageUrl,
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: double.infinity,
-                    placeholder: (_, _) =>
-                        const ColoredBox(color: AppColors.surfaceElevated),
-                    errorWidget: (_, _, _) =>
-                        const ColoredBox(color: AppColors.surfaceElevated),
-                  ),
+                  child: imageUrl.isEmpty
+                      ? const ColoredBox(color: AppColors.surfaceElevated)
+                      : CachedNetworkImage(
+                          imageUrl: imageUrl,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
+                          placeholder: (_, _) => const PresetImageShimmer(),
+                          errorWidget: (_, _, _) =>
+                              const ColoredBox(color: AppColors.surfaceElevated),
+                        ),
                 ),
               ),
               Padding(

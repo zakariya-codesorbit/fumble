@@ -77,6 +77,20 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Wait 2 Fumble preset catalog — signed-in users read ACTIVE presets only.
+    // Create/update/delete happen from the Firebase Console / Admin SDK, which
+    // bypass these rules; no client (including admins' apps) can write here.
+    match /wait2_presets/{presetId} {
+      allow read: if isSignedIn() && resource.data.isActive == true;
+      allow write: if false;
+    }
+
+    // Playground preset catalog — same model as wait2_presets.
+    match /playground_presets/{presetId} {
+      allow read: if isSignedIn() && resource.data.isActive == true;
+      allow write: if false;
+    }
+
     // Own private profile. Cross-user discovery uses fumbleCodes.
     match /users/{userId} {
       allow read: if isOwner(userId);
@@ -196,6 +210,13 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
+      // Playground adventure creations — owner read/delete; writes via Admin SDK.
+      match /playgroundCreations/{creationId} {
+        allow read: if isOwner(userId);
+        allow create, update: if false;
+        allow delete: if isOwner(userId);
+      }
+
       // Block list — owner manages; blocked party may get their own entry.
       match /blocks/{blockedUid} {
         allow read: if isOwner(userId) || request.auth.uid == blockedUid;
@@ -279,6 +300,50 @@ service cloud.firestore {
           )
         )
       );
+    }
+
+    // Wait 2 local-preset shares — metadata only (no media URLs).
+    match /wait2PresetShares/{shareId} {
+      allow read: if isSignedIn()
+        && (
+          resource.data.senderUid == request.auth.uid
+          || resource.data.recipientUid == request.auth.uid
+        );
+
+      allow create: if isSignedIn()
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.recipientUid is string
+        && request.resource.data.recipientUid != request.auth.uid
+        && request.resource.data.presetId is string
+        && request.resource.data.presetId.size() > 0
+        && request.resource.data.presetId.size() <= 64
+        && request.resource.data.connectionId is string
+        && request.resource.data.status == 'shared'
+        && exists(
+          /databases/$(database)/documents/users/$(request.auth.uid)/connections/$(request.resource.data.recipientUid)
+        )
+        && !isBlockedEitherWay(
+          request.auth.uid,
+          request.resource.data.recipientUid
+        );
+
+      // Sender may refresh the same share (repeat tap); no field ownership swap.
+      allow update: if isSignedIn()
+        && resource.data.senderUid == request.auth.uid
+        && request.resource.data.senderUid == resource.data.senderUid
+        && request.resource.data.recipientUid == resource.data.recipientUid
+        && request.resource.data.presetId == resource.data.presetId
+        && request.resource.data.status == 'shared'
+        && !isBlockedEitherWay(
+          request.auth.uid,
+          resource.data.recipientUid
+        );
+
+      allow delete: if isSignedIn()
+        && (
+          resource.data.senderUid == request.auth.uid
+          || resource.data.recipientUid == request.auth.uid
+        );
     }
 
     // User-generated content reports — create/read own; no client mutation.
