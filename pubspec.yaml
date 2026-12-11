@@ -3,7 +3,7 @@ description: "fumble — a premium, private way to exchange contact cards in rea
 publish_to: 'none'
 
 # App Version 1 (not live). name+build → Flutter versionName / versionCode.
-version: 1.0.0+2
+version: 1.0.2+1
 
 environment:
   sdk: ^3.14.0
