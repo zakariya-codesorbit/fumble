@@ -118,6 +118,14 @@ abstract final class AppConstant {
   static const String voiceRecordHint =
       'Speak clearly for 10–45 seconds. Tap stop when you finish the prompt.';
   static const String aiImageComingSoon = 'AI image generation is coming soon.';
+  static const String makeMyPictureAiTitle = 'MAKE MY PICTURE AI';
+  static const String makeMyPictureAiHint =
+      'What should change? e.g. 1920s movie star, or black and gold studio portrait';
+  static const String makeItAi = 'MAKE IT AI';
+  static const String makingItAi = 'MAKING IT AI...';
+  static const String makeMyPictureNeedPhoto =
+      'Add a profile photo before making it AI.';
+  static const String makeMyPictureApplied = 'AI profile picture updated.';
   static const String memberSince = 'Member since';
   static const String editProfile = 'Edit profile';
   static const String editMyFumble = 'Edit My Fumble';

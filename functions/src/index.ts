@@ -18,6 +18,7 @@ export {
 } from "./aiVideoMemory";
 
 export { generateHalfFumbleAiImageMemory } from "./aiHalfFumbleImageMemory";
+export { generateMakeMyPictureAi } from "./aiMakeMyPicture";
 
 export { generateWait2AiImage } from "./aiWait2Image";
 export { generateWait2AiVideo } from "./aiWait2Video";

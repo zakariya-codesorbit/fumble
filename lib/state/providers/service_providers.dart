@@ -27,6 +27,7 @@ import '../../services/speech/voice_template_service.dart';
 import '../../services/ai/ai_image_memory_service.dart';
 import '../../services/ai/ai_video_memory_service.dart';
 import '../../services/ai/half_fumble_ai_image_service.dart';
+import '../../services/ai/make_my_picture_ai_service.dart';
 import '../../services/ai/wait_2_ai_image_service.dart';
 import '../../services/ai/wait_2_ai_video_service.dart';
 import '../../services/storage/profile_photo_service.dart';
@@ -45,6 +46,13 @@ final halfFumbleAiImageServiceProvider = Provider<HalfFumbleAiImageService>((
 ) {
   return HalfFumbleAiImageService();
 });
+
+final makeMyPictureAiServiceProvider = Provider<MakeMyPictureAiService>((ref) {
+  return MakeMyPictureAiService();
+});
+
+/// True while Make My Picture AI is running (survives tab switches).
+final makeMyPictureInFlightProvider = StateProvider<bool>((ref) => false);
 
 final wait2AiImageServiceProvider = Provider<Wait2AiImageService>((ref) {
   return Wait2AiImageService();

@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.sendFumbleVerificationEmail = exports.cloneVoiceTemplate = exports.generateWait2AiVideo = exports.generateWait2AiImage = exports.generateHalfFumbleAiImageMemory = exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
+exports.reportUser = exports.acceptHalfFumble = exports.rotateFumbleCode = exports.completeFumble = exports.resolveFumble = exports.sendFumblePasswordResetEmail = exports.sendFumbleVerificationEmail = exports.cloneVoiceTemplate = exports.generateWait2AiVideo = exports.generateWait2AiImage = exports.generateMakeMyPictureAi = exports.generateHalfFumbleAiImageMemory = exports.getAiVideoGenerationStatus = exports.generateAiVideoMemory = exports.getAiImageGenerationStatus = exports.lockAiImageMemory = exports.generateAiImageMemory = void 0;
 const admin = __importStar(require("firebase-admin"));
 const https_1 = require("firebase-functions/v2/https");
 const v2_1 = require("firebase-functions/v2");
@@ -49,14 +49,17 @@ Object.defineProperty(exports, "generateAiVideoMemory", { enumerable: true, get:
 Object.defineProperty(exports, "getAiVideoGenerationStatus", { enumerable: true, get: function () { return aiVideoMemory_1.getAiVideoGenerationStatus; } });
 var aiHalfFumbleImageMemory_1 = require("./aiHalfFumbleImageMemory");
 Object.defineProperty(exports, "generateHalfFumbleAiImageMemory", { enumerable: true, get: function () { return aiHalfFumbleImageMemory_1.generateHalfFumbleAiImageMemory; } });
+var aiMakeMyPicture_1 = require("./aiMakeMyPicture");
+Object.defineProperty(exports, "generateMakeMyPictureAi", { enumerable: true, get: function () { return aiMakeMyPicture_1.generateMakeMyPictureAi; } });
 var aiWait2Image_1 = require("./aiWait2Image");
 Object.defineProperty(exports, "generateWait2AiImage", { enumerable: true, get: function () { return aiWait2Image_1.generateWait2AiImage; } });
 var aiWait2Video_1 = require("./aiWait2Video");
 Object.defineProperty(exports, "generateWait2AiVideo", { enumerable: true, get: function () { return aiWait2Video_1.generateWait2AiVideo; } });
 var aiVoiceClone_1 = require("./aiVoiceClone");
 Object.defineProperty(exports, "cloneVoiceTemplate", { enumerable: true, get: function () { return aiVoiceClone_1.cloneVoiceTemplate; } });
-var sendVerificationEmail_1 = require("./sendVerificationEmail");
-Object.defineProperty(exports, "sendFumbleVerificationEmail", { enumerable: true, get: function () { return sendVerificationEmail_1.sendFumbleVerificationEmail; } });
+var sendAuthEmails_1 = require("./sendAuthEmails");
+Object.defineProperty(exports, "sendFumbleVerificationEmail", { enumerable: true, get: function () { return sendAuthEmails_1.sendFumbleVerificationEmail; } });
+Object.defineProperty(exports, "sendFumblePasswordResetEmail", { enumerable: true, get: function () { return sendAuthEmails_1.sendFumblePasswordResetEmail; } });
 const db = admin.firestore();
 function requireAuth(request) {
     if (!request.auth?.uid) {

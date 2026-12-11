@@ -10,18 +10,22 @@ import 'package:fumble/core/navigation/app_nav_index.dart';
 import 'package:fumble/core/navigation/navigator_keys.dart';
 import 'package:fumble/core/theme/colors.dart';
 import 'package:fumble/data/models/user_profile.dart';
+import 'package:fumble/services/ai/ai_image_memory_service.dart';
 import 'package:fumble/services/network/network_guard.dart';
 import 'package:fumble/services/speech/voice_template_service.dart';
 import 'package:fumble/state/providers/app_providers.dart';
+import 'package:fumble/utils/ai_prompt_validator.dart';
 import 'package:fumble/utils/app_assets.dart';
 import 'package:fumble/utils/constant.dart';
 import 'package:fumble/utils/style.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/ai_coins_badge.dart';
+import 'package:fumble/view/screens/my_fumble_screen/components/make_my_picture_ai_panel.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/my_fumble_edit_card.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/my_fumble_identity_card.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/my_fumble_voice_card.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/my_fumble_you_are_card.dart';
 import 'package:fumble/view/screens/my_fumble_screen/components/profile_actions.dart';
+import 'package:fumble/view/screens/setting_screen/components/setting_actions.dart';
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
@@ -45,7 +49,7 @@ class MyFumbleScreen extends ConsumerWidget {
           brandTitle: true,
           leading: IconButton(
             icon: const Icon(AppIcons.settings, color: AppColors.textTertiary),
-            onPressed: ProfileActions.openSettings,
+            onPressed: () => ProfileActions.openSettingsGuarded(context, ref),
           ),
           actions: [
             AiCoinsBadge(
@@ -101,6 +105,12 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
   File? _reviewFile;
   Timer? _voiceTimer;
   late final VoiceTemplateService _voiceService;
+  final _aiPicturePrompt = TextEditingController();
+  var _aiPictureOpen = false;
+  var _makingAiPicture = false;
+  var _guardingNavLeave = false;
+  /// When set, the next leave to this tab index is an already-confirmed leave.
+  int? _confirmedLeaveIndex;
 
   @override
   void initState() {
@@ -147,6 +157,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     _bio.dispose();
     _phone.dispose();
     _whatsApp.dispose();
+    _aiPicturePrompt.dispose();
     super.dispose();
   }
 
@@ -225,7 +236,99 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     FocusManager.instance.primaryFocus?.unfocus();
     _applyProfile(widget.profile);
     ProfileActions.resetEdit(ref);
+    if (!_makingAiPicture) {
+      _aiPictureOpen = false;
+      _aiPicturePrompt.clear();
+    }
     setState(() {});
+  }
+
+  Future<bool> _confirmLeaveWhileGenerating() async {
+    var confirmed = false;
+    await SettingActions.showConfirmSheet(
+      context: context,
+      title: AppConstant.aiGenerationLeaveTitle,
+      description: AppConstant.aiGenerationLeaveBody,
+      primaryCta: AppConstant.aiGenerationLeaveCta,
+      destructive: false,
+      onPrimaryTap: () => confirmed = true,
+    );
+    return confirmed;
+  }
+
+  void _openAiPicturePanel() {
+    final photo = widget.profile.photoUrl?.trim() ?? '';
+    final hasHttpPhoto =
+        photo.startsWith('http://') || photo.startsWith('https://');
+    if (!hasHttpPhoto) {
+      showAppToast(AppConstant.makeMyPictureNeedPhoto, isError: true);
+      return;
+    }
+    setState(() => _aiPictureOpen = true);
+  }
+
+  void _closeAiPicturePanel() {
+    if (_makingAiPicture) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _aiPictureOpen = false;
+      _aiPicturePrompt.clear();
+    });
+  }
+
+  Future<void> _generateAiPicture() async {
+    if (_makingAiPicture) return;
+    if (!await NetworkGuard.ensureOnline()) return;
+
+    final photo = widget.profile.photoUrl?.trim() ?? '';
+    final hasHttpPhoto =
+        photo.startsWith('http://') || photo.startsWith('https://');
+    if (!hasHttpPhoto) {
+      showAppToast(AppConstant.makeMyPictureNeedPhoto, isError: true);
+      return;
+    }
+
+    final prompt = _aiPicturePrompt.text.trim();
+    final issue = AiPromptValidator.validate(prompt);
+    if (issue != null) {
+      showAppToast(
+        issue == AiPromptIssue.tooShort
+            ? AppConstant.aiPromptNeedMeaningful
+            : AppConstant.aiPromptNeedMeaningful,
+        isError: true,
+      );
+      return;
+    }
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _makingAiPicture = true);
+    ref.read(makeMyPictureInFlightProvider.notifier).state = true;
+
+    try {
+      await ref.read(makeMyPictureAiServiceProvider).generate(prompt: prompt);
+      ref.read(makeMyPictureInFlightProvider.notifier).state = false;
+      if (!mounted) return;
+      ProfileActions.resetEdit(ref);
+      setState(() {
+        _makingAiPicture = false;
+        _aiPictureOpen = false;
+        _aiPicturePrompt.clear();
+      });
+      showAppToast(AppConstant.makeMyPictureApplied);
+      // Stream updates photoUrl + coins; force a refresh for badge/latency.
+      ref.invalidate(currentUserProfileProvider);
+    } on AiImageMemoryException catch (e) {
+      ref.read(makeMyPictureInFlightProvider.notifier).state = false;
+      if (!mounted) return;
+      setState(() => _makingAiPicture = false);
+      showAppToast(e.message, isError: true);
+    } catch (e, st) {
+      debugPrint('[MakeMyPictureAi] unexpected: $e\n$st');
+      ref.read(makeMyPictureInFlightProvider.notifier).state = false;
+      if (!mounted) return;
+      setState(() => _makingAiPicture = false);
+      showAppToast(AppConstant.somethingWrong, isError: true);
+    }
   }
 
   bool get _textChanged {
@@ -390,7 +493,39 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     ref.listen(bottomNavProvider, (previous, next) {
       final wasMine = previous?.index == AppNavIndex.myfumble;
       final isMine = next.index == AppNavIndex.myfumble;
-      if (wasMine != isMine) _discardDraft();
+      if (wasMine && !isMine) {
+        if (_confirmedLeaveIndex == next.index) {
+          _confirmedLeaveIndex = null;
+          _discardDraft();
+          return;
+        }
+        if (_makingAiPicture && !_guardingNavLeave) {
+          _guardingNavLeave = true;
+          final leaveIndex = next.index;
+          // Revert immediately; confirm asynchronously, then leave if allowed.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ref.read(bottomNavProvider.notifier).setIndex(AppNavIndex.myfumble);
+            unawaited(() async {
+              final leave = await _confirmLeaveWhileGenerating();
+              if (!mounted) {
+                _guardingNavLeave = false;
+                return;
+              }
+              if (leave) {
+                _confirmedLeaveIndex = leaveIndex;
+                _discardDraft();
+                ref.read(bottomNavProvider.notifier).setIndex(leaveIndex);
+              }
+              _guardingNavLeave = false;
+            }());
+          });
+          return;
+        }
+        _discardDraft();
+      } else if (!wasMine && isMine) {
+        _discardDraft();
+      }
     });
 
     final profile = widget.profile;
@@ -403,6 +538,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
     final displayName =
         _name.text.trim().isEmpty ? profile.name : _name.text.trim();
     final firstName = displayName.trim().split(RegExp(r'\s+')).first;
+    final aiBusy = _makingAiPicture ||
+        ref.watch(makeMyPictureInFlightProvider);
 
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
@@ -450,11 +587,29 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> with RouteAware {
               photoUrl: edit.displayPhotoUrl(profile),
               localFile: edit.localPhoto,
               avatarAsset: edit.avatarAsset,
-              onCameraTap: () => ProfileActions.showPhotoSheet(
-                context: context,
-                ref: ref,
-              ),
-              onAiTap: ProfileActions.showAiImageComingSoon,
+              onCameraTap: aiBusy
+                  ? null
+                  : () => ProfileActions.showPhotoSheet(
+                        context: context,
+                        ref: ref,
+                      ),
+              onAiTap: aiBusy
+                  ? null
+                  : () {
+                      if (_aiPictureOpen) {
+                        _closeAiPicturePanel();
+                      } else {
+                        _openAiPicturePanel();
+                      }
+                    },
+              aiPanel: _aiPictureOpen
+                  ? MakeMyPictureAiPanel(
+                      controller: _aiPicturePrompt,
+                      isGenerating: _makingAiPicture,
+                      onCancel: _closeAiPicturePanel,
+                      onGenerate: _generateAiPicture,
+                    )
+                  : null,
             ),
             16.height,
             MyFumbleYouAreCard(

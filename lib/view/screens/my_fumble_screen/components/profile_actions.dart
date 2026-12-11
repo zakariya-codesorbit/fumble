@@ -19,6 +19,27 @@ abstract final class ProfileActions {
 
   static void openSettings() => push(AppRoutes.settings);
 
+  /// Blocks opening Settings while Make My Picture AI is in flight (with confirm).
+  static Future<void> openSettingsGuarded(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    if (!ref.read(makeMyPictureInFlightProvider)) {
+      openSettings();
+      return;
+    }
+    var leave = false;
+    await SettingActions.showConfirmSheet(
+      context: context,
+      title: AppConstant.aiGenerationLeaveTitle,
+      description: AppConstant.aiGenerationLeaveBody,
+      primaryCta: AppConstant.aiGenerationLeaveCta,
+      destructive: false,
+      onPrimaryTap: () => leave = true,
+    );
+    if (leave) openSettings();
+  }
+
   static void copyFumbleCode(WidgetRef ref, String code) {
     ref.read(profileNotifierProvider.notifier).copyfumbleCode(code);
   }

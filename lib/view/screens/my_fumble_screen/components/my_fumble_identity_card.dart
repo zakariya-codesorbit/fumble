@@ -24,6 +24,7 @@ class MyFumbleIdentityCard extends StatelessWidget {
     this.avatarAsset,
     this.onCameraTap,
     this.onAiTap,
+    this.aiPanel,
   });
 
   final String name;
@@ -34,6 +35,7 @@ class MyFumbleIdentityCard extends StatelessWidget {
   final String? avatarAsset;
   final VoidCallback? onCameraTap;
   final VoidCallback? onAiTap;
+  final Widget? aiPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +54,10 @@ class MyFumbleIdentityCard extends StatelessWidget {
             onCameraTap: onCameraTap,
             onAiTap: onAiTap,
           ),
+          if (aiPanel != null) ...[
+            14.height,
+            aiPanel!,
+          ],
           14.height,
           name.toText(
             fontSize: 28,
