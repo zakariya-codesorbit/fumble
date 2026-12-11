@@ -70,7 +70,6 @@ class _ConnectionDetailScreenState
   var _seedingControllers = false;
   var _saving = false;
   var _editingName = false;
-  var _editingLocation = false;
   DateTime? _editedMoment;
   var _listening = false;
   var _voiceStarting = false;
@@ -214,7 +213,7 @@ class _ConnectionDetailScreenState
       peerUid: widget.peerUid,
     );
     if (!mounted || requestId != _extrasRequestId) return;
-    if (extras == null || _locationSeeded || _editingLocation) return;
+    if (extras == null || _locationSeeded) return;
     // Only fill an empty field — never overwrite a typed place.
     if (_location.text.trim().isNotEmpty) {
       _locationSeeded = true;
@@ -271,7 +270,6 @@ class _ConnectionDetailScreenState
       _saving = false;
       if (ok) {
         _editingName = false;
-        _editingLocation = false;
       }
     });
     if (ok) showAppToast(AppConstant.savedPermanentlyWithFumble);
@@ -693,33 +691,17 @@ class _ConnectionDetailScreenState
                               : null,
                         ),
                         24.height,
-                        if (_editingLocation)
-                          _LocationEditor(
-                            controller: _location,
-                            enabled: !_saving,
-                            onDone: () =>
-                                setState(() => _editingLocation = false),
-                          )
-                        else
-                          FumblePreviewMomentCard(
-                            dateLabel: dateLabel,
-                            timeLabel: timeLabel,
-                            locationLabel: locationLabel,
-                            locationPlaceholder: !hasLocation,
-                            mapLocation: connection.fumbleLocation,
-                            mapQuery: hasLocation ? locationLabel : null,
-                            locationEditAsText: true,
-                            showDateEditIcon: false,
-                            onDateTap: _saving
-                                ? null
-                                : () => _editMoment(moment),
-                            onLocationTap: _saving
-                                ? null
-                                : () => setState(() {
-                                      _locationSeeded = true;
-                                      _editingLocation = true;
-                                    }),
-                          ),
+                        FumblePreviewMomentCard(
+                          dateLabel: dateLabel,
+                          timeLabel: timeLabel,
+                          locationLabel: locationLabel,
+                          locationPlaceholder: !hasLocation,
+                          mapLocation: connection.fumbleLocation,
+                          mapQuery: hasLocation ? locationLabel : null,
+                          showDateEditIcon: false,
+                          onDateTap:
+                              _saving ? null : () => _editMoment(moment),
+                        ),
                         16.height,
                         ConnectionAiGroupCard(
                           tab: _aiTab,
@@ -796,58 +778,4 @@ String _firstName(String name) {
   final parts = name.trim().split(RegExp(r'\s+'));
   if (parts.isEmpty || parts.first.isEmpty) return name;
   return parts.first;
-}
-
-class _LocationEditor extends StatelessWidget {
-  const _LocationEditor({
-    required this.controller,
-    required this.enabled,
-    required this.onDone,
-  });
-
-  final TextEditingController controller;
-  final bool enabled;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border, width: 1.2),
-      ),
-      child: TextField(
-        controller: controller,
-        enabled: enabled,
-        autofocus: true,
-        cursorColor: AppColors.primary,
-        onSubmitted: (_) => onDone(),
-        onTapOutside: (_) => onDone(),
-        style: TextStyle(
-          fontSize: 14,
-          color: AppColors.textSecondary,
-          fontFamily: AppStyle.fontFamily,
-          fontFamilyFallback: AppStyle.fontFamilyFallback,
-        ),
-        decoration: InputDecoration(
-          isDense: true,
-          filled: false,
-          hintText: AppConstant.enterFumbleLocation,
-          hintStyle: TextStyle(
-            fontSize: 14,
-            color: AppColors.textDisabled,
-            fontFamily: AppStyle.fontFamily,
-            fontFamilyFallback: AppStyle.fontFamilyFallback,
-          ),
-          contentPadding: EdgeInsets.zero,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-        ),
-      ),
-    );
-  }
 }

@@ -28,11 +28,13 @@ import 'package:fumble/view/screens/setting_screen/components/setting_actions.da
 import 'package:fumble/view/widgets/base/base_screen_widget.dart';
 import 'package:fumble/view/widgets/extention/int_extension.dart';
 import 'package:fumble/view/widgets/extention/string_extension.dart';
+import 'package:fumble/view/widgets/extention/widget_extension.dart';
 import 'package:fumble/view/widgets/feedback/app_error_state.dart';
 import 'package:fumble/view/widgets/feedback/app_loader.dart';
 import 'package:fumble/view/widgets/feedback/custom_snackbar.dart';
 import 'package:fumble/view/widgets/inputs/phone_country_field.dart';
 import 'package:fumble/view/widgets/layout/app_app_bar.dart';
+import 'package:fumble/view/widgets/maps/fumble_moment_map.dart';
 import 'package:fumble/view/widgets/media/ai_image_full_view.dart';
 import 'package:fumble/view/widgets/profile/profile_card.dart';
 
@@ -96,6 +98,10 @@ class _HalfFumbleDetailScreenState
   void _onEdited() {
     if (!mounted || _seedingControllers) return;
     setState(() {});
+    // Keep the preview pin in sync while the user edits the address.
+    if (_editingLocation) {
+      _resolveMapForCurrentLocation();
+    }
   }
 
   void _ensureSeeded(HalfFumble half) {
@@ -190,8 +196,55 @@ class _HalfFumbleDetailScreenState
             invitationId: half.invitationId,
           );
       if (!mounted) return;
-      setState(() => _saving = false);
+      setState(() {
+        _saving = false;
+        _editingLocation = false;
+      });
       showAppToast(AppConstant.savedPermanentlyWithFumble);
+      ref.invalidate(halfFumblesProvider);
+    } on HalfFumbleException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showAppToast(e.message, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showAppToast(AppConstant.somethingWrong, isError: true);
+    }
+  }
+
+  /// Persist meeting place from the location editor (SAVE ADDRESS).
+  Future<void> _saveLocation(HalfFumble half) async {
+    if (_saving) return;
+    final place = _location.text.trim();
+    if (place.isEmpty || place == AppConstant.enterFumbleLocation) {
+      showAppToast(AppConstant.enterFumbleLocation, isError: true);
+      return;
+    }
+    if (!await NetworkGuard.ensureOnline()) return;
+    final uid = ref.read(authServiceProvider).currentUser?.uid;
+    if (uid == null) return;
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _saving = true);
+    try {
+      await ref.read(halfFumbleRepositoryProvider).updateDetails(
+            ownerUid: uid,
+            halfFumbleId: half.id,
+            personalNote: _note.text,
+            meetingLocation: place,
+            name: _name.text,
+            meetingDate: _editedMoment,
+            invitationId: half.invitationId,
+          );
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _editingLocation = false;
+        _locationSeeded = true;
+      });
+      _resolveMapForCurrentLocation();
+      showAppToast(AppConstant.addressSaved);
       ref.invalidate(halfFumblesProvider);
     } on HalfFumbleException catch (e) {
       if (!mounted) return;
@@ -531,11 +584,21 @@ class _HalfFumbleDetailScreenState
                   ],
                   24.height,
                   if (_editingLocation)
-                    _LocationEditor(
+                    _HalfMomentLocationEditor(
+                      dateLabel: dateLabel,
+                      timeLabel: timeLabel,
                       controller: _location,
+                      mapLocation: _mapLocation,
                       enabled: !busy,
-                      onDone: () {
-                        setState(() => _editingLocation = false);
+                      saving: _saving,
+                      onSave: () => _saveLocation(half),
+                      onCancel: () {
+                        // Restore last saved place if they cancel mid-edit.
+                        final saved = half.meetingLocation?.trim() ?? '';
+                        setState(() {
+                          _location.text = saved;
+                          _editingLocation = false;
+                        });
                         _resolveMapForCurrentLocation();
                       },
                     )
@@ -552,7 +615,10 @@ class _HalfFumbleDetailScreenState
                       onDateTap: busy ? null : () => _editMoment(moment),
                       onLocationTap: busy
                           ? null
-                          : () => setState(() => _editingLocation = true),
+                          : () {
+                              setState(() => _editingLocation = true);
+                              _resolveMapForCurrentLocation();
+                            },
                     ),
                   16.height,
                   ConnectionAiGroupCard(
@@ -667,19 +733,34 @@ class _SendFumbleInviteButton extends StatelessWidget {
   }
 }
 
-class _LocationEditor extends StatelessWidget {
-  const _LocationEditor({
+/// Half Fumble location edit — matches Base44: field + SAVE ADDRESS + map.
+class _HalfMomentLocationEditor extends StatelessWidget {
+  const _HalfMomentLocationEditor({
+    required this.dateLabel,
+    required this.timeLabel,
     required this.controller,
+    required this.mapLocation,
     required this.enabled,
-    required this.onDone,
+    required this.saving,
+    required this.onSave,
+    required this.onCancel,
   });
 
+  final String dateLabel;
+  final String timeLabel;
   final TextEditingController controller;
+  final FumbleLocation? mapLocation;
   final bool enabled;
-  final VoidCallback onDone;
+  final bool saving;
+  final VoidCallback onSave;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
+    final query = controller.text.trim();
+    final hasQuery =
+        query.isNotEmpty && query != AppConstant.enterFumbleLocation;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
@@ -688,34 +769,174 @@ class _LocationEditor extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border, width: 1.2),
       ),
-      child: TextField(
-        controller: controller,
-        enabled: enabled,
-        autofocus: true,
-        cursorColor: AppColors.primary,
-        onSubmitted: (_) => onDone(),
-        onTapOutside: (_) => onDone(),
-        style: TextStyle(
-          fontSize: 14,
-          color: AppColors.textSecondary,
-          fontFamily: AppStyle.fontFamily,
-          fontFamilyFallback: AppStyle.fontFamilyFallback,
-        ),
-        decoration: InputDecoration(
-          isDense: true,
-          filled: false,
-          hintText: AppConstant.enterFumbleLocation,
-          hintStyle: TextStyle(
-            fontSize: 14,
-            color: AppColors.textDisabled,
-            fontFamily: AppStyle.fontFamily,
-            fontFamilyFallback: AppStyle.fontFamilyFallback,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppConstant.theMomentLabel.toText(
+            color: AppColors.primary,
+            fontSize: 12,
+            fontWeight: AppStyle.w600,
+            letterSpacing: 2.4,
           ),
-          contentPadding: EdgeInsets.zero,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-        ),
+          2.height,
+          dateLabel.toText(
+            fontSize: 16,
+            fontWeight: AppStyle.w600,
+            color: AppColors.textPrimary,
+            maxLine: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          4.height,
+          timeLabel.toText(
+            fontSize: 14,
+            fontWeight: AppStyle.w500,
+            color: AppColors.textSecondary,
+          ),
+          10.height,
+          const Divider(height: 1, thickness: 1, color: AppColors.border),
+          14.height,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.background.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.primaryMuted.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    AppIcons.location,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                ),
+                8.width,
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    enabled: enabled && !saving,
+                    autofocus: true,
+                    minLines: 1,
+                    maxLines: 3,
+                    cursorColor: AppColors.primary,
+                    onSubmitted: (_) {
+                      if (enabled && !saving) onSave();
+                    },
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: AppStyle.w500,
+                      color: AppColors.textSecondary,
+                      fontFamily: AppStyle.fontFamily,
+                      fontFamilyFallback: AppStyle.fontFamilyFallback,
+                      height: 1.35,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      hintText: AppConstant.enterFumbleLocation,
+                      hintStyle: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textDisabled,
+                        fontFamily: AppStyle.fontFamily,
+                        fontFamilyFallback: AppStyle.fontFamilyFallback,
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          12.height,
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: enabled && !saving ? onSave : null,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primaryMuted,
+                disabledForegroundColor:
+                    AppColors.textDisabled.withValues(alpha: 0.6),
+                side: BorderSide(
+                  color: AppColors.primaryMuted.withValues(alpha: 0.70),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primaryMuted,
+                      ),
+                    )
+                  : AppConstant.saveAddress.toText(
+                      color: AppColors.primaryMuted,
+                      fontSize: 13,
+                      fontWeight: AppStyle.w700,
+                      letterSpacing: 1.0,
+                      textAlign: TextAlign.center,
+                    ),
+            ),
+          ),
+          8.height,
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: saving ? null : onCancel,
+              child: AppConstant.cancel.toText(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+                fontWeight: AppStyle.w600,
+              ),
+            ),
+          ),
+          if (mapLocation != null) ...[
+            4.height,
+            FumbleMomentMap(location: mapLocation!),
+          ] else if (hasQuery) ...[
+            10.height,
+            Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppStyle.radiusMd),
+                border: Border.all(
+                  color: AppColors.textPrimary.withValues(alpha: 0.10),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: AppConstant.openInMaps.toText(
+                      color: AppColors.primaryMuted,
+                      fontSize: 12,
+                      fontWeight: AppStyle.w600,
+                    ),
+                  ),
+                  Icon(
+                    Icons.open_in_new,
+                    size: 14,
+                    color: AppColors.primaryMuted,
+                  ),
+                ],
+              )
+                  .onPress(() => FumbleMomentMap.openQuery(query))
+                  .paddingSymmetric(horizontal: 16, vertical: 10),
+            ),
+          ],
+        ],
       ),
     );
   }

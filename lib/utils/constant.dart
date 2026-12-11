@@ -208,6 +208,8 @@ abstract final class AppConstant {
 
   /// Placeholder on preview / detail when meeting place is empty.
   static const String enterFumbleLocation = 'Enter Fumble location';
+  static const String saveAddress = 'SAVE ADDRESS';
+  static const String addressSaved = 'Address saved.';
 
   /// Shown on connection list cards when no place is saved.
   static const String fumbleLocationNotSet = 'Fumble location not set';
